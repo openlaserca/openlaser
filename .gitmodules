@@ -1,0 +1,3 @@
+[submodule "third_party/grbl"]
+	path = third_party/grbl
+	url = https://github.com/grblHAL/core.git
