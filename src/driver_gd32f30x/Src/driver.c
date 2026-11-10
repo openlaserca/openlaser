@@ -284,11 +284,43 @@ static void stepperEnable (axes_signals_t enable, bool hold)
 #endif
 }
 
+/* OpenLaser: the GD32F30x step timer (TIMER1) is 16-bit, unlike the 32-bit
+   TIM2 of the STM32F3 this driver was ported from. Periods longer than 65535
+   ticks (0.55 ms at 120 MHz) are split into n equal chunks: the counter runs
+   n times and the grblHAL stepper callback only fires at the end of the last
+   chunk. The next period's reload value is written while its predecessor's
+   last chunk runs, so it takes effect exactly at the period boundary. */
+#define STEP_TIMER_MAX_TICKS 0xFFFFUL
+
+static volatile uint32_t step_period_car;       // reload value for the NEXT period
+static volatile uint32_t step_period_skip;      // extra chunks in the NEXT period
+static volatile uint32_t step_skip_left;        // chunks still to run in THIS period
+
+static inline void step_period_split (uint32_t cycles, uint32_t *car, uint32_t *skip)
+{
+    if(cycles > (1UL << 26))                    // ~0.56 s: far slower than any real step rate
+        cycles = 1UL << 26;
+    if(cycles <= STEP_TIMER_MAX_TICKS) {
+        *car = cycles;
+        *skip = 0;
+    } else {
+        uint32_t n = (cycles + STEP_TIMER_MAX_TICKS - 1UL) / STEP_TIMER_MAX_TICKS;
+        *car = cycles / n;                      // <= 65535; total error < n ticks
+        *skip = n - 1UL;
+    }
+}
+
 // Starts stepper driver ISR timer and forces a stepper driver interrupt callback
 static void stepperWakeUp (void)
 {
+    uint32_t car, skip;
+
     hal.stepper.enable((axes_signals_t){AXES_BITMASK}, false);
-    TIMER_CAR(STEPPER_TIMER) = hal.f_step_timer/500;
+    step_period_split(hal.f_step_timer / 500, &car, &skip);
+    step_period_car = car;
+    step_period_skip = skip;
+    step_skip_left = 0;
+    TIMER_CAR(STEPPER_TIMER) = car;
     TIMER_SWEVG(STEPPER_TIMER) = TIMER_SWEVG_UPG;
     TIMER_INTF(STEPPER_TIMER) = 0;
     TIMER_DMAINTEN(STEPPER_TIMER) = TIMER_DMAINTEN_UPIE;
@@ -299,7 +331,15 @@ static void stepperWakeUp (void)
 // Sets up stepper driver interrupt timeout, "Normal" version
 static void stepperCyclesPerTick (uint32_t cycles_per_tick)
 {
-   TIMER_CAR(STEPPER_TIMER) = cycles_per_tick < (1UL << 20) ? max(cycles_per_tick, step_pulse.t_min_period) : 0x000FFFFFUL;
+    uint32_t car, skip;
+
+    step_period_split(max(cycles_per_tick, step_pulse.t_min_period), &car, &skip);
+    step_period_car = car;
+    step_period_skip = skip;
+    // If the running period is in its last chunk, the next reload starts the
+    // new period: load it now. Otherwise the ISR loads it at the last chunk.
+    if(step_skip_left == 0)
+        TIMER_CAR(STEPPER_TIMER) = car;
 }
 
 // Set stepper pulse output pins
@@ -981,6 +1021,19 @@ static coolant_state_t coolantGetState (void)
     return state;
 }
 
+#else // OpenLaser: no coolant outputs, but the core calls these unconditionally
+      // (grbllib.c, protocol.c, gcode.c): a NULL hal.coolant.set_state hard-faulted at startup.
+
+static void coolantSetState (coolant_state_t mode)
+{
+    (void)mode;
+}
+
+static coolant_state_t coolantGetState (void)
+{
+    return (coolant_state_t){0};
+}
+
 #endif // COOLANT_ENABLE
 
 // Helper functions for setting/clearing/inverting individual bits atomically (uninterruptable)
@@ -1421,7 +1474,11 @@ bool driver_init (void)
     hal.driver_setup = driver_setup;
     hal.f_mcu = SystemCoreClock / 1000000UL;
     /* CK_APB1 for TIMER1,2,3,4,5,6,11,12,13; CK_APB2 for TIMER0,7,8,9,10 */
-    hal.f_step_timer = rcu_clock_freq_get(CK_APB1); //  HAL_RCC_GetPCLK2Freq();
+    // OpenLaser: timers on APB1 run at 2 x CK_APB1 whenever the APB1 prescaler
+    // is not 1 (GD32F30x user manual, clock tree). Using CK_APB1 alone made every
+    // step rate 2x too fast (CK_APB1 = 60 MHz, TIMER1 clock = 120 MHz).
+    hal.f_step_timer = rcu_clock_freq_get(CK_APB1) *
+                       (((RCU_CFG0 & RCU_CFG0_APB1PSC) == RCU_APB1_CKAHB_DIV1) ? 1U : 2U);
     hal.step_us_min = 3.5f;
     hal.rx_buffer_size = RX_BUFFER_SIZE;
     hal.delay_ms = &driver_delay;
@@ -1434,10 +1491,8 @@ bool driver_init (void)
     hal.stepper.motor_iterator = motor_iterator;
     hal.limits.enable = limitsEnable;
     hal.limits.get_state = limitsGetState;
-#if COOLANT_ENABLE // OpenLaser
-    hal.coolant.set_state = coolantSetState;
+    hal.coolant.set_state = coolantSetState;    // OpenLaser: no-op stubs when COOLANT_ENABLE is 0
     hal.coolant.get_state = coolantGetState;
-#endif
 
 #if CONTROL_ENABLE & CONTROL_HALT
     hal.signals_cap.e_stop = On;
@@ -1643,6 +1698,13 @@ ISR_CODE void STEPPER_TIMER_IRQHandler (void)
     // Stepper timeout handler
     else if(TIMER_INTF(STEPPER_TIMER) & TIMER_INTF_UPIF) {
         TIMER_INTF(STEPPER_TIMER) =0;
+        // OpenLaser: long periods run as several 16-bit chunks (see stepperCyclesPerTick)
+        if(step_skip_left) {
+            if(--step_skip_left == 0)
+                TIMER_CAR(STEPPER_TIMER) = step_period_car;   // reload for the next period
+            return;
+        }
+        step_skip_left = step_period_skip;      // chunks of the period that starts now
         hal.stepper.interrupt_callback();
     }
 }

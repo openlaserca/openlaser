@@ -3,8 +3,8 @@
 
   Part of OpenLaser. GPLv3-or-later (see LICENSE).
 
-  Included from the driver's my_machine.h (i.e. BEFORE grblHAL's config.h),
-  so the DEFAULT_* values below become the factory settings ($RST=$).
+  Included from the driver's my_machine.h (driver side only: grblHAL's core
+  does NOT include it, so factory DEFAULT_* values live in platformio.ini).
 
   Hardware facts (all verified 2026-11-09, evidence in docs/pinout.md):
     - MCU GD32F303CCT6, no crystal -> clocked from IRC8M (system_gd32f30x_irc8m.c)
@@ -18,11 +18,18 @@
 #define OPENLASER_HQPI_V1_4_BOARD_CONFIG_H
 
 #undef BOARD_NAME
+#ifdef OPENLASER_BENCH_BUILD
+#define BOARD_NAME "Cloudray HQPI V1.4 BENCH (no laser PSU!)"
+#else
 #define BOARD_NAME "Cloudray HQPI V1.4"
+#endif
 
 /* ---- Build gates (see board_map.h) ----------------------------------------
-   HQPI_LASER_PULLS_FITTED: set to 1 only once the two safety resistors are
-     fitted (10k PA1->3V3, 10k PA8->GND, docs/safety.md).
+   HQPI_LASER_PULLS_FITTED: set to 1 only once the LO safety resistor is
+     fitted: 10k PA1 -> 3V3 (docs/safety.md). The PWM pull-down on PA8 is
+     already on the board (verified powered 2026-11-10: PA8 reads LOW even
+     with the MCU's internal pull-up on, so an external pull-down <= ~15k
+     holds PWM at zero during reset). PA1 has no pull (verified the same day).
    A build with OPENLASER_COMPILE_TEST bypasses the gate. Such a build is for
    checking compilation only and must never be flashed. */
 #ifndef HQPI_LASER_PULLS_FITTED
@@ -39,13 +46,13 @@
 #define CONTROL_ENABLE          0   /* no reset / feed-hold / cycle-start inputs wired */
 #define SPINDLE0_ENABLE         SPINDLE_PWM0_NODIR   /* laser: enable (LO) + PWM, no direction */
 
-/* ---- Factory defaults ------------------------------------------------------ */
-#define DEFAULT_LASER_MODE                  On      /* $32=1 */
-#define DEFAULT_INVERT_SPINDLE_ENABLE_PIN   On      /* LO active low: off = PA1 HIGH */
-#define DEFAULT_SPINDLE_PWM_FREQ            20000   /* Hz; PSU manual family asks >= 20 kHz */
-#define DEFAULT_SPINDLE_RPM_MAX             1000.0f /* S0..S1000, LightBurn default */
-#define DEFAULT_SPINDLE_RPM_MIN             0.0f
-#define DEFAULT_SPINDLE_PWM_OFF_VALUE       0.0f
+/* ---- Factory defaults ------------------------------------------------------
+   NOT here: grblHAL's core settings code does not include this file, so
+   DEFAULT_* values must be global build flags. They live in platformio.ini
+   ([hqpi] build_flags): laser mode $32=1, laser enable invert $16 bit 0
+   (LO active low), PWM 20 kHz, S0..S1000, limits inverted ($5=7).
+   The LO polarity is additionally enforced at runtime
+   (src/openlaser_grbl/openlaser_plugins.c). */
 
 /* HR4988 /ENABLE is active low. grblHAL's default already inverts the enable
    signals (DEFAULT_ENABLE_SIGNALS_INVERT_MASK = all axes), i.e. active low. */

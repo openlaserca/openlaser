@@ -10,9 +10,11 @@
 #include "board_config.h"
 #include "hqpi_pins.h"
 
-#if !defined(OPENLASER_COMPILE_TEST)
+/* OPENLASER_BENCH_BUILD (env hqpi_v1_4_bench) also skips the gate: it is for
+   bench testing with NO laser PSU connected and says so at startup and in $I. */
+#if !defined(OPENLASER_COMPILE_TEST) && !defined(OPENLASER_BENCH_BUILD)
 #if !HQPI_LASER_PULLS_FITTED
-#error "HQPI: fit the laser safety resistors first (10k PA1->3V3, 10k PA8->GND; docs/safety.md), then set HQPI_LASER_PULLS_FITTED=1."
+#error "HQPI: fit the LO safety resistor first (10k PA1->3V3; PA8 already has a factory pull-down; docs/safety.md), then set HQPI_LASER_PULLS_FITTED=1."
 #endif
 #endif
 

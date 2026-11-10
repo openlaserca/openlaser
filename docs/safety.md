@@ -95,9 +95,38 @@ Required before the PSU is ever reconnected:
 | Requirement | Status |
 |---|---|
 | Laser OFF at power-up / during MCU init | **Implemented:** `SystemInit()` first calls `openlaser_early_init()`, which drives PA1 HIGH (LO off), PA8 LOW, both /ENABLEs HIGH, PB11 LOW and STEP/DIR LOW, before clock setup. This runs a few tens of µs after reset; the window before that needs the external resistors. grblHAL: laser enable inverted by default (`DEFAULT_INVERT_SPINDLE_ENABLE_PIN On`). |
-| Reset disables laser | GPIOs float during reset: **needs the 10 kΩ PA1→3V3 / PA8→GND resistors.** The `hqpi_v1_4` build refuses to compile until `HQPI_LASER_PULLS_FITTED=1`. |
+| Reset disables laser | GPIOs float during reset. **PA8 (PWM): factory pull-down present** (verified powered 2026-11-10: PA8 stays LOW against the MCU's ~40 kΩ internal pull-up, so ≤ ~15 kΩ to GND): PWM is held at 0 = zero power. **PA1 (LO): no pull** (follows both internal pulls): LO floats. **Needs one resistor: 10 kΩ PA1→3V3.** The `hqpi_v1_4` build refuses to compile until `HQPI_LASER_PULLS_FITTED=1`. Residual risk without it: LO may float active while PWM = 0; the MYJG manual implies zero output at IN = 0 V, unverified on this PSU. |
 | Watchdog reset → laser off | `bringup`: FWDGT about 1 s. grblHAL driver: **no watchdog yet** (defect D4). |
 | Communication loss | grblHAL finishes the buffered motion and then idles. M3/M4 power only applies during motion in laser mode (`$32=1`). Still TODO: a USB-disconnect → feed-hold/reset policy. |
 | Invalid G-code never fires the laser | Handled by the grblHAL parser (error → line rejected). To be tested. |
 | Fault → safe state | **D1 fixed:** limit interrupts on EXTI 5–15 used to hang the MCU in `Default_Handler` with outputs frozen. Still TODO: a HardFault handler that forces laser pins OFF before resetting. |
 | Laser off during homing / config / diagnostics | grblHAL disables the spindle/laser during homing and `$` settings writes. To be verified on the scope. |
+
+## Finding: LO held active by grblHAL's factory default (2026-11-10)
+
+**What happened.** On the first grblHAL bench build, `$16` (spindle signals
+invert) read 0 and an SWD read showed **PA1 = LOW, i.e. LO at the "laser
+enabled" level while the machine was idle** (PWM was 0; no laser PSU was
+connected). Cause: the board's `DEFAULT_INVERT_SPINDLE_ENABLE_PIN` (and the
+other `DEFAULT_*` values) were defined in `board_config.h`, which only the
+driver includes; grblHAL's core settings code never saw them and used its own
+factory defaults.
+
+**Fixes.**
+1. Live board: `$16=1`, PA1 verified HIGH (laser off) over SWD.
+2. Factory defaults moved to global build flags in `platformio.ini`
+   ([hqpi] section), so the core uses them.
+3. Runtime guard (`src/openlaser_grbl/openlaser_plugins.c`), wrapped in front
+   of the driver's settings handler: if `$16` bit 0 is ever cleared (settings
+   reset, `$RST`, `$16=0`), the bit is set again **before** the driver applies
+   the settings, then saved, and a warning is printed. A first version ran
+   after the driver: the setting was restored but PA1 stayed LOW. Fixed and
+   re-tested.
+
+**Verified on the bench (2026-11-10, image `d6fc4da4…`):** after `$RST=$`,
+`$$` shows `$16=1`, `$32=1`, `$33=20000`, `$5=7` and PA1 reads HIGH; after
+`$16=0` the firmware answers with the warning, `$16` reads back 1 and PA1
+stays HIGH (GPIOA_OCTL 0xA81A).
+
+**Lesson.** Verify every safety-relevant setting on the running firmware
+(`$$` plus an SWD/meter check of the pin), not just in the source.

@@ -9,8 +9,9 @@
 
   Between reset and this point, and while the chip is blank or held in reset,
   the pins float. Only external resistors can cover that window (docs/safety.md):
-    - 10 kOhm PA1 -> 3V3 (laser LO held OFF)
-    - 10 kOhm PA8 -> GND (laser PWM held at zero)
+    - 10 kOhm PA1 -> 3V3 (laser LO held OFF): to be fitted by the owner
+    - PA8 -> GND pull-down (laser PWM held at zero): already on the board
+      (verified powered 2026-11-10)
 
   Safe levels (all verified against the real board, docs/pinout.md):
     PA1  laser LO       HIGH  (PSU "L" is active low: high = OFF)

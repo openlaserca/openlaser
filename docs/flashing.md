@@ -331,3 +331,65 @@ Both laser control signals and the buffer are confirmed. The SN74LVC2G17
 outputs swing the full 0-5 V the PSU inputs need (high ≥ 3 V, low ≤ 0.8 V).
 Not covered here (needs the resistors fitted): LO/PWM levels while the MCU is
 held in reset.
+
+### Factory pulls on the laser inputs (2026-11-10, powered SWD test)
+
+MCU halted; each pin switched to input with the MCU's internal pull (≈ 40 kΩ),
+level read from GPIOA_ISTAT; both restored to laser-off afterwards.
+
+| Pin | Internal pull-down | Internal pull-up | Floating | Conclusion |
+|---|---|---|---|---|
+| PA1 (LO) | LOW | HIGH | - | **no external pull**: LO floats during reset |
+| PA8 (PWM) | LOW | **LOW** | LOW | **external pull-down present** (≤ ~15 kΩ): PWM held at 0 |
+
+So only one safety resistor is needed: 10 kΩ PA1 → 3V3 (buffer part 8,
+top-right leg, to SWD header pin 3).
+
+## grblHAL bench build (`hqpi_v1_4_bench`, 2026-11-10)
+
+Real grblHAL firmware for bench testing with **no laser PSU connected**. It
+skips the LO-resistor gate and says so: board name "Cloudray HQPI V1.4 BENCH
+(no laser PSU!)", a warning at startup, and `[OPENLASER:BENCH BUILD ...]` in `$I`.
+
+Included since the bring-up image:
+
+- **Step timer fixes** (driver.c): `hal.f_step_timer` now = 2 x CK_APB1 = 120 MHz
+  (was 60 MHz: every step rate would have been 2x too fast); periods longer
+  than 65535 ticks are split into equal 16-bit chunks (TIMER1 is 16-bit on the
+  GD32F303), so slow moves are timed correctly.
+- **Motor current** (`src/openlaser_grbl/hqpi_motor_current.c`): `$140` (X) and
+  `$141` (Y) in mA set the shared REF on PA5. The lower requested REF wins so no
+  motor exceeds its setting; `$I` reports REF and each axis's real current.
+  Limits: X 877 mA, Y 1145 mA. Default 500 mA both.
+- **Settings storage**: last flash page 0x0803F800 (erased; the old image's
+  settings page 0x0803F000 is not used), so first boot loads defaults.
+
+Not yet in this build: a watchdog and a HardFault handler that forces the
+laser off (bench: no laser connected).
+
+First configuration for the bench test motor (0.9°, 1/16, GT2 20 T):
+`$100=160`, `$101=160`, `$110=6000`, `$111=6000` (100 mm/s to start),
+`$120=1000`, `$121=1000`, `$140=500`, `$141=500`.
+
+### grblHAL bench build on the board (2026-11-10)
+
+Image `d6fc4da4258cc670b0eff4e4ddbc571c86bd6285a114a97ef36f71729cea2d6c`
+(hqpi_v1_4_bench). Earlier attempts and fixes, in order:
+
+1. First flash hard-faulted at startup: `hal.coolant.set_state` was NULL
+   (coolant disabled, but the core calls it unconditionally). Fixed with
+   no-op coolant stubs; probe and control hooks checked (G38 is refused
+   cleanly without a probe; control get_state is always registered).
+2. Factory defaults were ignored by the core (LO left active): see
+   docs/safety.md. Fixed with global build flags and the LO polarity guard.
+
+Results:
+
+| Check | Result |
+|---|---|
+| `$I` | `[BOARD:Cloudray HQPI V1.4 BENCH (no laser PSU!)]`, `[OPENLASER:REF=...]`, bench warning |
+| `$RST=$` defaults | `$5=7`, `$16=1`, `$32=1`, `$33=20000` from the firmware |
+| `$16=0` guard | forced back to 1 with a warning; PA1 stays HIGH |
+| Jog Y +10 mm @ 600 mm/min, 160 steps/mm | **exactly a quarter turn** of the 0.9° test motor (owner): step-clock fix confirmed (the old bug would give a half turn) |
+| Jog Y -10 mm | back to -10.000, ~1 s |
+| Motor current | `$140=$141=500`: REF 1440 mV, X 382 mA, Y 500 mA (lower REF wins) |

@@ -3,8 +3,7 @@
 
   Part of OpenLaser. GPLv3-or-later (see LICENSE).
 
-  Registered through grblHAL's my_plugin_init() hook (overrides the core's weak
-  no-op). Chains grbl.on_execute_realtime / on_execute_delay, which the core
+  Started from openlaser_plugins.c (grblHAL's my_plugin_init() hook). Chains grbl.on_execute_realtime / on_execute_delay, which the core
   calls continuously from its main loop and during delays. If the main loop
   stops, the LED freezes: that is intended ("frozen = hung").
 
@@ -51,7 +50,7 @@ static void on_delay(sys_state_t state)
         prev_on_execute_delay(state);
 }
 
-void my_plugin_init(void)
+void hqpi_status_led_init(void)
 {
     /* PB0 was already made a push-pull output (LED on) by early init. */
     prev_on_execute_realtime = grbl.on_execute_realtime;
