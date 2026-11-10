@@ -56,6 +56,17 @@ static void lo_polarity_guard (settings_t *s, settings_changed_flags_t changed)
     }
 }
 
+#if !HQPI_LASER_PULLS_FITTED && !defined(OPENLASER_BENCH_BUILD)
+static on_report_options_ptr on_report_options_lo;
+
+static void lo_resistor_report (bool newopt)
+{
+    on_report_options_lo(newopt);
+    if(!newopt)
+        hal.stream.write("[OPENLASER:LO pull-up (10k PA1-3V3) not fitted - see docs/safety.md]" ASCII_EOL);
+}
+#endif
+
 #ifdef OPENLASER_BENCH_BUILD
 static on_report_options_ptr on_report_options;
 
@@ -83,6 +94,11 @@ void my_plugin_init (void)
 
     hqpi_status_led_init();
     hqpi_motor_current_init();
+
+#if !HQPI_LASER_PULLS_FITTED && !defined(OPENLASER_BENCH_BUILD)
+    on_report_options_lo = grbl.on_report_options;
+    grbl.on_report_options = lo_resistor_report;
+#endif
 
 #ifdef OPENLASER_BENCH_BUILD
     on_report_options = grbl.on_report_options;

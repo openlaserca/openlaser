@@ -432,3 +432,20 @@ the 12.5 mm overscan is shorter than the braking distance at 500 mm/s and
   the MCU, but ~1 in 10 000 is lost before the PC** (CH341 / USB / Windows
   driver side), at 921600 and at exactly matched 1 000 000 baud alike. Effect:
   an occasional lost `ok` or status character; LightBurn tolerates it.
+
+## Real firmware: `hqpi_v1_4` (2026-11-10)
+
+The LO-resistor gate was relaxed from `#error` to a warning (owner decision)
+after the early reset handler cut the post-reset float of PA1 to ~3 µs.
+Without the resistor the build warns and `$I` shows
+`[OPENLASER:LO pull-up (10k PA1-3V3) not fitted ...]`. Set
+`HQPI_LASER_PULLS_FITTED 1` in board_config.h once it is fitted.
+
+Image SHA-256 `c769245dbf9ffd25cd2b6aab5158fc1e70b4c01dd47c53677bab131974cc4de7`
+(168 KB). Contents verified in the binary: early reset handler, watchdog,
+crash handler, LO polarity guard, motor current ($140/$141), M3 zero-step
+patch, 921600 baud; no bench-only code (`$OLTEST`, bench warnings); axes as
+labelled (HQPI_SWAP_XY 0: X = PB6/PB7, Y = PB8/PB9).
+
+Settings stored on the board (steps/mm, speeds, currents, $398 ...) are kept
+across flashing: the settings page is not erased.

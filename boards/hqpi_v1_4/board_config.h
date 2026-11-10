@@ -25,8 +25,10 @@
 #endif
 
 /* ---- Build gates (see board_map.h) ----------------------------------------
-   HQPI_LASER_PULLS_FITTED: set to 1 only once the LO safety resistor is
-     fitted: 10k PA1 -> 3V3 (docs/safety.md). The PWM pull-down on PA8 is
+   HQPI_LASER_PULLS_FITTED: set to 1 once the LO safety resistor is fitted:
+     10k PA1 -> 3V3 (docs/safety.md). Without it the real build still
+     compiles (warning; reported in $I): the early reset handler keeps the
+     post-reset float to ~3 us; only a blank/halted chip leaves PA1 floating. The PWM pull-down on PA8 is
      already on the board (verified powered 2026-11-10: PA8 reads LOW even
      with the MCU's internal pull-up on, so an external pull-down <= ~15k
      holds PWM at zero during reset). PA1 has no pull (verified the same day).

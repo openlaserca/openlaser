@@ -10,12 +10,14 @@
 #include "board_config.h"
 #include "hqpi_pins.h"
 
-/* OPENLASER_BENCH_BUILD (env hqpi_v1_4_bench) also skips the gate: it is for
-   bench testing with NO laser PSU connected and says so at startup and in $I. */
-#if !defined(OPENLASER_COMPILE_TEST) && !defined(OPENLASER_BENCH_BUILD)
-#if !HQPI_LASER_PULLS_FITTED
-#error "HQPI: fit the LO safety resistor first (10k PA1->3V3; PA8 already has a factory pull-down; docs/safety.md), then set HQPI_LASER_PULLS_FITTED=1."
-#endif
+/* LO safety resistor (10k PA1 -> 3V3). Relaxed from #error to a warning on
+   2026-11-10 (owner decision) after the early reset handler
+   (src/openlaser/hqpi_reset.S) cut the post-reset float of PA1 from ~2.7 ms to
+   ~3 us (SWD-measured). Remaining uncovered case: power-up with a blank or
+   debugger-halted chip (bench/flashing only). The build warns, and $I reports
+   it (openlaser_plugins.c). */
+#if !defined(OPENLASER_COMPILE_TEST) && !defined(OPENLASER_BENCH_BUILD) && !HQPI_LASER_PULLS_FITTED
+#warning "HQPI: LO safety resistor (10k PA1->3V3) not declared fitted: PA1 floats while the chip is blank or halted. See docs/safety.md."
 #endif
 
 #if N_ABC_MOTORS > 0 || N_GANGED
