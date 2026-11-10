@@ -1,47 +1,64 @@
 /*
-  board_config.h - Cloudray HQPI V1.4 board-level configuration for OpenLaser
+  board_config.h - Cloudray HQPI V1.4: grblHAL feature switches and defaults
 
   Part of OpenLaser. GPLv3-or-later (see LICENSE).
 
-  STATUS: UNVERIFIED. Every value below that describes hardware is a TODO
-  until confirmed against the physical V1.4 PCB. See docs/hardware.md and
-  docs/pinout.md for the verification checklist.
+  Included from the driver's my_machine.h (i.e. BEFORE grblHAL's config.h),
+  so the DEFAULT_* values below become the factory settings ($RST=$).
+
+  Hardware facts (all verified 2026-11-09, evidence in docs/pinout.md):
+    - MCU GD32F303CCT6, no crystal -> clocked from IRC8M (system_gd32f30x_irc8m.c)
+    - Host link: CH341F USB-UART -> USART0 PA9/PA10. NO native USB CDC.
+    - Laser LO (PA1) is wired to the MYJG-60W PSU "L" input: ACTIVE LOW.
+    - Laser PWM on PA8 (TIMER0_CH0) -> PSU "IN".
+    - 2 x HR4988, 1/16 microstep (strapped), per-axis /ENABLE.
 */
 
 #ifndef OPENLASER_HQPI_V1_4_BOARD_CONFIG_H
 #define OPENLASER_HQPI_V1_4_BOARD_CONFIG_H
 
+#undef BOARD_NAME
 #define BOARD_NAME "Cloudray HQPI V1.4"
 
-// Set to 1 only after every pin in board_map.h has been verified on a real
-// V1.4 board and recorded in docs/pinout.md with evidence (continuity /
-// scope trace). Until then the HQPI build refuses to compile.
-#define HQPI_V1_4_PINMAP_VERIFIED 0
+/* ---- Build gates (see board_map.h) ----------------------------------------
+   HQPI_LASER_PULLS_FITTED: set to 1 only once the two safety resistors are
+     fitted (10k PA1->3V3, 10k PA8->GND, docs/safety.md).
+   A build with OPENLASER_COMPILE_TEST bypasses the gate. Such a build is for
+   checking compilation only and must never be flashed. */
+#ifndef HQPI_LASER_PULLS_FITTED
+#define HQPI_LASER_PULLS_FITTED  0
+#endif
 
-// ---------------------------------------------------------------------------
-// MCU / clock
-// ---------------------------------------------------------------------------
-// VERIFIED (by user report, re-confirm from chip marking): GD32F303CCT6, LQFP48.
-//
-// TODO(hw): crystal frequency. The GD32 SPL SystemInit() assumes an 8 MHz
-// HXTAL (HXTAL_VALUE) and configures 120 MHz via PLL. If the board has no
-// crystal, or a different one, SystemInit() spins forever in a while(1) loop
-// on HXTAL timeout (no outputs are driven, so this is safe but non-functional).
-// Read the marking on the crystal can next to the MCU (pins 5/6, PD0/PD1).
+/* ---- Feature switches: only what the board physically has --------------- */
+#ifdef USB_SERIAL_CDC
+#error "HQPI V1.4 has no native USB: the host link is the CH341 on USART0. Do not define USB_SERIAL_CDC."
+#endif
+#define PROBE_ENABLE            0
+#define COOLANT_ENABLE          0
+#define SAFETY_DOOR_ENABLE      0
+#define CONTROL_ENABLE          0   /* no reset / feed-hold / cycle-start inputs wired */
+#define SPINDLE0_ENABLE         SPINDLE_PWM0_NODIR   /* laser: enable (LO) + PWM, no direction */
 
-// ---------------------------------------------------------------------------
-// Axes
-// ---------------------------------------------------------------------------
-// The HQPI is a 2-axis (X/Y) controller. grblHAL core requires N_AXIS >= 3,
-// so Z must be mapped to *something*. TODO(hw): find an unused, unconnected
-// MCU pin for Z step/dir, or confirm the board brings out a Z/rotary header.
+/* ---- Factory defaults ------------------------------------------------------ */
+#define DEFAULT_LASER_MODE                  On      /* $32=1 */
+#define DEFAULT_INVERT_SPINDLE_ENABLE_PIN   On      /* LO active low: off = PA1 HIGH */
+#define DEFAULT_SPINDLE_PWM_FREQ            20000   /* Hz; PSU manual family asks >= 20 kHz */
+#define DEFAULT_SPINDLE_RPM_MAX             1000.0f /* S0..S1000, LightBurn default */
+#define DEFAULT_SPINDLE_RPM_MIN             0.0f
+#define DEFAULT_SPINDLE_PWM_OFF_VALUE       0.0f
 
-// ---------------------------------------------------------------------------
-// Laser
-// ---------------------------------------------------------------------------
-// TODO(hw): identify the laser PWM (IN) and laser enable / TTL (L or TH) nets,
-// which MCU pins drive them, through what buffer (optocoupler? transistor?)
-// and the idle polarity. The laser PSU must see "OFF" while the MCU is in
-// reset (pins floating) - confirm the external pull resistors on these nets.
+/* HR4988 /ENABLE is active low. grblHAL's default already inverts the enable
+   signals (DEFAULT_ENABLE_SIGNALS_INVERT_MASK = all axes), i.e. active low. */
+
+/* TODO (next feature): motor current. Both HR4988 REF pins are driven by
+   PA5 = DAC1_OUT. Early init holds PA5 LOW = ZERO motor current, so the motors
+   have no torque until the firmware programs the DAC from a current setting.
+   Plan: grblHAL's standard per-axis $140 (X) / $141 (Y) in mA. With one shared
+   DAC, the firmware can set only one VREF (X runs ~77 % of Y's current because
+   of the different sense resistors). PA4 (DAC0) is NOT free: it is the X limit input. */
+
+/* Limit polarity ($5) and homing ($22) are left at grblHAL defaults on purpose:
+   the endstops' real behaviour is confirmed on the machine first. Inputs idle
+   HIGH (board pull-ups); the switch/sensor pulls LOW. */
 
 #endif

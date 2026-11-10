@@ -148,7 +148,9 @@ static input_signal_t inputpin[] = {
 static output_signal_t outputpin[] = {
     { .id = Output_StepX,           .port = X_STEP_PORT,            .pin = X_STEP_PIN,              .group = PinGroup_StepperStep, },
     { .id = Output_StepY,           .port = Y_STEP_PORT,            .pin = Y_STEP_PIN,              .group = PinGroup_StepperStep, },
+#ifndef OPENLASER_Z_VIRTUAL // OpenLaser: 2-axis boards run Z with no physical pins
     { .id = Output_StepZ,           .port = Z_STEP_PORT,            .pin = Z_STEP_PIN,              .group = PinGroup_StepperStep, },
+#endif
 #ifdef A_AXIS
     { .id = Output_StepA,           .port = A_STEP_PORT,            .pin = A_STEP_PIN,              .group = PinGroup_StepperStep, },
 #endif
@@ -157,7 +159,9 @@ static output_signal_t outputpin[] = {
 #endif
     { .id = Output_DirX,            .port = X_DIRECTION_PORT,       .pin = X_DIRECTION_PIN,         .group = PinGroup_StepperDir, },
     { .id = Output_DirY,            .port = Y_DIRECTION_PORT,       .pin = Y_DIRECTION_PIN,         .group = PinGroup_StepperDir, },
+#ifndef OPENLASER_Z_VIRTUAL
     { .id = Output_DirZ,            .port = Z_DIRECTION_PORT,       .pin = Z_DIRECTION_PIN,         .group = PinGroup_StepperDir, },
+#endif
 #ifdef A_AXIS
     { .id = Output_DirA,            .port = A_DIRECTION_PORT,       .pin = A_DIRECTION_PIN,         .group = PinGroup_StepperDir, },
 #endif
@@ -261,7 +265,9 @@ static void stepperEnable (axes_signals_t enable, bool hold)
    #ifdef Y2_ENABLE_PIN
     DIGITAL_OUT(Y2_ENABLE_PORT, Y2_ENABLE_BIT, enable.y);
    #endif
+   #ifdef Z_ENABLE_PORT // OpenLaser: boards without a Z driver (e.g. HQPI) have no Z enable
     DIGITAL_OUT(Z_ENABLE_PORT, Z_ENABLE_BIT, enable.z);
+   #endif
    #ifdef Z2_ENABLE_PIN
     DIGITAL_OUT(Z2_ENABLE_PORT, Z2_ENABLE_BIT, enable.z);
    #endif
@@ -413,7 +419,7 @@ inline static limit_signals_t limitsGetState (void)
     signals.min.value = settings.limits.invert.mask;
 
 #if LIMIT_INMODE == GPIO_MAP
-    uint32_t bits = LIMIT_PORT->IDR;
+    uint32_t bits = GPIO_ISTAT(LIMIT_PORT); // OpenLaser fix: GD32 register (STM32 ->IDR does not exist)
     signals.min.x = (bits & X_LIMIT_BIT) != 0;
     signals.min.y = (bits & Y_LIMIT_BIT) != 0;
     signals.min.z = (bits & Z_LIMIT_BIT) != 0;
@@ -950,6 +956,8 @@ static spindle_state_t spindleGetState (spindle_ptrs_t *spindle)
 
 #endif // DRIVER_SPINDLE_ENABLE
 
+#if COOLANT_ENABLE // OpenLaser: boards without coolant outputs (e.g. HQPI)
+
 // Start/stop coolant (and mist if enabled)
 static void coolantSetState (coolant_state_t mode)
 {
@@ -972,6 +980,8 @@ static coolant_state_t coolantGetState (void)
     state.value ^= settings.coolant.invert.mask;
     return state;
 }
+
+#endif // COOLANT_ENABLE
 
 // Helper functions for setting/clearing/inverting individual bits atomically (uninterruptable)
 static void bitsSetAtomic (volatile uint_fast16_t *ptr, uint_fast16_t bits)
@@ -1378,6 +1388,12 @@ static bool driver_setup (settings_t *settings)
     PPI_TIMER->DIER |= TIM_DIER_UIE;
     HAL_NVIC_EnableIRQ(PPI_TIMER_IRQn);
 #endif
+#ifdef HQPI_DRIVER_RESET_PORT
+    // OpenLaser: early init holds the shared HR4988 /RESET low. Release it now
+    // that every stepper output (incl. /ENABLE = disabled) is configured.
+    GPIO_BOP(HQPI_DRIVER_RESET_PORT) = (1U << HQPI_DRIVER_RESET_PIN);
+#endif
+
     IOInitDone = settings->version.id == 23;
     hal.settings_changed(settings, (settings_changed_flags_t){0});
 
@@ -1418,8 +1434,10 @@ bool driver_init (void)
     hal.stepper.motor_iterator = motor_iterator;
     hal.limits.enable = limitsEnable;
     hal.limits.get_state = limitsGetState;
+#if COOLANT_ENABLE // OpenLaser
     hal.coolant.set_state = coolantSetState;
     hal.coolant.get_state = coolantGetState;
+#endif
 
 #if CONTROL_ENABLE & CONTROL_HALT
     hal.signals_cap.e_stop = On;
@@ -1915,7 +1933,7 @@ void SysTick_Handler(void)
 #ifdef Z_LIMIT_POLL
     static bool z_limit_state = false;
     if(settings.limits.flags.hard_enabled) {
-        bool z_limit = !!(Z_LIMIT_PORT->IDR & Z_LIMIT_BIT) ^ settings.limits.invert.z;
+        bool z_limit = !!(GPIO_ISTAT(Z_LIMIT_PORT) & Z_LIMIT_BIT) ^ settings.limits.invert.z; // OpenLaser fix: GD32 register
         if(z_limit_state != z_limit) {
             if((z_limit_state = z_limit)) {
                 if(!(z_limit_pin->mode.debounce && task_add_delayed(core_pin_debounce, z_limit_pin, 40)))

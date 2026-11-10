@@ -19,6 +19,12 @@
   along with grblHAL. If not, see <http://www.gnu.org/licenses/>.
 */
 
+// OpenLaser: board feature switches and factory defaults must be seen before
+// grblHAL's config.h, so the selected board's config is included here.
+#if defined(BOARD_HQPI_V1_4)
+#include "hqpi_v1_4/board_config.h"
+#endif
+
 // NOTE: Only one board may be enabled!
 // If none is enabled pin mappings from generic_map.h will be used.
 //#define BOARD_CNC3040

@@ -122,6 +122,26 @@ grblHAL core supports M3 (constant power) and M4 (dynamic power). `Plugins_laser
 
 ---
 
+## 6a. Update from board photos (2026-11-09)
+
+See [hardware.md](hardware.md#photo-observations-2026-11-09). Two findings
+change the plan:
+
+1. **No crystal is visible.** The SPL default clock (120 MHz from an 8 MHz
+   HXTAL) would hang in `SystemInit()`. OpenLaser needs a clock setup
+   based on IRC8M. Its accuracy is about ±1–2 %, which is fine for
+   steppers and a UART link but not for native USB.
+2. **USB goes through a WCH CH341F USB-to-UART bridge** (marking legible in
+   photo 0001), with 47 Ω series resistors on D+/D−. The MCU talks to
+   LightBurn over a **USART**, so `USB_SERIAL_CDC` must be off. That is
+   simpler: grblHAL's UART stream is mature, the DimDimKo driver already
+   has a UART build, and the CH341 is crystal-free, so the host link
+   doesn't depend on MCU clock accuracy beyond normal UART tolerance.
+   Still to trace: the exact USART pins.
+
+The MCU is confirmed as **GD32F303CCT6** (marking legible in photo 0002).
+Drivers are **HR4988** (A4988-compatible family).
+
 ## 6. HQPI V1.4 hardware — what is known
 
 The public record is thin: vendor listings, a LightBurn forum thread, and a

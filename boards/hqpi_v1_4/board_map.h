@@ -3,55 +3,77 @@
 
   Part of OpenLaser. GPLv3-or-later (see LICENSE).
 
-  This file is intentionally incomplete. OpenLaser development rule #1:
-  never invent hardware pin assignments. Each TODO below must be resolved by
-  tracing the real V1.4 PCB and recording the evidence in docs/pinout.md.
+  X/Y, laser and limit pins come from hqpi_pins.h: verified by continuity on a
+  real board (docs/pinout.md). Z is virtual: no step/dir pins (see below).
 */
 
 #include "board_config.h"
+#include "hqpi_pins.h"
 
-#if !HQPI_V1_4_PINMAP_VERIFIED
-#error "HQPI V1.4 pin map is NOT verified. Complete docs/pinout.md, fill in boards/hqpi_v1_4/board_map.h and set HQPI_V1_4_PINMAP_VERIFIED=1. Refusing to build firmware that could drive unknown pins (laser!)."
+#if !defined(OPENLASER_COMPILE_TEST)
+#if !HQPI_LASER_PULLS_FITTED
+#error "HQPI: fit the laser safety resistors first (10k PA1->3V3, 10k PA8->GND; docs/safety.md), then set HQPI_LASER_PULLS_FITTED=1."
+#endif
 #endif
 
 #if N_ABC_MOTORS > 0 || N_GANGED
-#error "HQPI V1.4 has no extra motor outputs (to be confirmed)."
+#error "HQPI V1.4 has only two stepper drivers (X, Y)."
 #endif
 
-// ---- Stepper outputs (X/Y on-board drivers, A4988-class: TODO verify part) --
-// #define STEP_PORT               TODO
-// #define X_STEP_PIN              TODO
-// #define Y_STEP_PIN              TODO
-// #define Z_STEP_PIN              TODO  // must be a pin that is NOT connected to anything
-// #define STEP_OUTMODE            GPIO_MAP
+/* All step and direction pins are on GPIOB, so the driver can update them
+   with one port write each (GPIO_MAP mode).
 
-// #define DIRECTION_PORT          TODO
-// #define X_DIRECTION_PIN         TODO
-// #define Y_DIRECTION_PIN         TODO
-// #define Z_DIRECTION_PIN         TODO
-// #define DIRECTION_OUTMODE       GPIO_MAP
+   grblHAL needs N_AXIS >= 3, but the HQPI has no Z driver. Z is made VIRTUAL:
+   its step/dir bit masks are 0, so step and direction writes never touch a
+   pin for Z, and the driver leaves Z out of its pin table (OPENLASER_Z_VIRTUAL).
+   No spare pins are needed. Z_*_PIN only satisfy macro syntax and are unused. */
+#define OPENLASER_Z_VIRTUAL
+#define Z_STEP_BIT              0
+#define Z_DIRECTION_BIT         0
 
-// One shared or two separate driver ENABLE lines? A4988 /ENABLE is active-low.
-// #define STEPPERS_ENABLE_PORT    TODO
-// #define STEPPERS_ENABLE_PIN     TODO
+// ---- Step outputs ----------------------------------------------------------
+#define STEP_PORT               (void *)GPIOB
+#define X_STEP_PIN              HQPI_X_STEP_PIN      // PB6
+#define Y_STEP_PIN              HQPI_Y_STEP_PIN      // PB8
+#define Z_STEP_PIN              0                    // unused: Z is virtual
+#define STEP_OUTMODE            GPIO_MAP
 
-// ---- Limit switches ---------------------------------------------------------
-// TODO(hw): pins, pull-ups, NO/NC convention, optical vs mechanical endstops.
-// #define LIMIT_PORT              TODO
-// #define X_LIMIT_PIN             TODO
-// #define Y_LIMIT_PIN             TODO
-// #define Z_LIMIT_PIN             TODO  // likely unused
-// #define LIMIT_INMODE            GPIO_MAP
+// ---- Direction outputs -----------------------------------------------------
+#define DIRECTION_PORT          (void *)GPIOB
+#define X_DIRECTION_PIN         HQPI_X_DIR_PIN       // PB7
+#define Y_DIRECTION_PIN         HQPI_Y_DIR_PIN       // PB9
+#define Z_DIRECTION_PIN         0                    // unused: Z is virtual
+#define DIRECTION_OUTMODE       GPIO_MAP
 
-// ---- Laser ------------------------------------------------------------------
-// PWM must be on a timer channel. The current driver hard-codes TIMER0 CH0
-// (PA8) for spindle/laser PWM - if the HQPI uses another pin the driver's
-// PWM timer selection must be generalised first (see docs/compatibility-report.md).
-// #define SPINDLE_PWM_PORT        TODO
-// #define SPINDLE_PWM_PIN         TODO
-// #define SPINDLE_ENABLE_PORT     TODO  // laser enable / TTL (L) line
-// #define SPINDLE_ENABLE_PIN      TODO
+// ---- Driver enable: ONE shared HR4988 /ENABLE for X and Y (active low) -----
+// Verified powered 2026-11-10 (hqpi_pins.h). grblHAL drives it from the X
+// enable state; X and Y are always enabled/disabled together.
+#define STEPPERS_ENABLE_PORT    (void *)GPIOC
+#define STEPPERS_ENABLE_PIN     HQPI_DRV_EN_PIN      // PC15
 
-// ---- Optional inputs (only if physically present) ---------------------------
-// Water protection (WP), door/lid interlock, test-fire button, panel buttons:
-// TODO(hw) - do not define until traced.
+// ---- Limit inputs (all on GPIOA: the driver reads them from one port) ------
+#define LIMIT_PORT              (void *)GPIOA
+#define X_LIMIT_PIN             HQPI_X_LIMIT_PIN     // PA4
+#define Y_LIMIT_PIN             HQPI_Y_LIMIT_PIN     // PA3
+#define Z_LIMIT_PIN             HQPI_NC_PA11_PIN     // PA11: verified NOT connected (dummy)
+#define LIMIT_INMODE            GPIO_MAP
+
+// ---- Laser (driver spindle 0: enable + PWM) --------------------------------
+#define AUXOUTPUT0_PORT         (void *)GPIOA        // laser PWM -> PSU IN
+#define AUXOUTPUT0_PIN          HQPI_LASER_PWM_PIN   // PA8 = TIMER0_CH0 (driver's PWM timer)
+#define AUXOUTPUT1_PORT         (void *)GPIOA        // laser LO  -> PSU L (active low)
+#define AUXOUTPUT1_PIN          HQPI_LASER_LO_PIN    // PA1
+
+#if DRIVER_SPINDLE_ENABLE & SPINDLE_PWM
+#define SPINDLE_PWM_PORT        AUXOUTPUT0_PORT
+#define SPINDLE_PWM_PIN         AUXOUTPUT0_PIN
+#endif
+#if DRIVER_SPINDLE_ENABLE & SPINDLE_ENA
+#define SPINDLE_ENABLE_PORT     AUXOUTPUT1_PORT
+#define SPINDLE_ENABLE_PIN      AUXOUTPUT1_PIN
+#endif
+
+// ---- Shared HR4988 /RESET (not a grblHAL signal) ---------------------------
+// Held LOW by early init; released HIGH by driver_setup() (OpenLaser addition).
+#define HQPI_DRIVER_RESET_PORT  GPIOB
+#define HQPI_DRIVER_RESET_PIN   HQPI_DRV_RESET_PIN   // PB11
