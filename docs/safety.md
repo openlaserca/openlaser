@@ -130,3 +130,33 @@ stays HIGH (GPIOA_OCTL 0xA81A).
 
 **Lesson.** Verify every safety-relevant setting on the running firmware
 (`$$` plus an SWD/meter check of the pin), not just in the source.
+
+## Watchdog and crash handler (grblHAL build, 2026-11-10)
+
+- **Crash handler** (`src/openlaser/hqpi_fault.c`): NMI, HardFault,
+  MemManage, BusFault and UsageFault all call `openlaser_fault_safe()`, which
+  writes the GPIO registers directly: LO HIGH (laser off), PA8 taken off the
+  timer and driven LOW, shared /ENABLE HIGH, /RESET LOW, STEP/DIR LOW. It
+  keeps re-asserting the laser-off levels and waits for the watchdog. Used by
+  the grblHAL build (driver's gd32f30x_it.c) and the bring-up image
+  (`-D OPENLASER_FAULT_HANDLERS`). Before this, a crash left every pin where
+  it was (the first grblHAL boot hung in a plain `while(1)` HardFault loop).
+- **Watchdog** (`src/openlaser_grbl/hqpi_watchdog.c`): FWDGT ~1 s (IRC40K,
+  ~0.6-1.3 s with tolerance), fed only from grblHAL's foreground hooks
+  (on_execute_realtime / on_execute_delay), never from interrupts. A hung
+  main loop or a crash ends in a reset; early init makes the outputs safe;
+  the firmware reports the recovery once at startup. Frozen while halted by
+  the debugger.
+- Residual window: during the reset itself PA1 floats until early init runs
+  (microseconds), which the PA1 10 kΩ pull-up closes; PA8 already has a
+  factory pull-down.
+- Bench builds: `$OLTEST=HANG` / `$OLTEST=FAULT` exercise both paths.
+
+**Verified on the bench (2026-11-10, image `dc0b3b5c…`, hqpi_v1_4_bench):**
+
+| Test | Result |
+|---|---|
+| Idle 12 s of continuous `?` polling + jogs | no resets |
+| `$OLTEST=HANG` (main loop frozen, ISRs running) | reset after ~1.06 s; startup reports "recovered from a WATCHDOG reset"; Idle; PA1 HIGH |
+| `$OLTEST=FAULT` (NULL function call) | reset after ~1.08 s; same report; Idle; PA1 HIGH |
+| FAULT, CPU halted over SWD inside the handler | exception 3 (HardFault), PC in `openlaser_fault_safe`; PA1 HIGH; PA8 switched from timer AF to output, LOW; PC15 HIGH (drivers disabled); PB11 LOW (reset); STEP/DIR LOW |

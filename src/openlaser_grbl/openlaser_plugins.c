@@ -14,6 +14,7 @@
 #include "hqpi_motor_current.h"
 
 void hqpi_status_led_init (void);
+void hqpi_watchdog_init (void);
 
 /* ---- LO polarity guard ------------------------------------------------------
    The HQPI's LO output drives the MYJG PSU "L" input, which is ACTIVE LOW
@@ -75,6 +76,8 @@ static void bench_report (bool newopt)
 
 void my_plugin_init (void)
 {
+    hqpi_watchdog_init();                             // first: protects everything after it
+
     driver_settings_changed = hal.settings_changed;   // set by driver_init before us
     hal.settings_changed = lo_polarity_guard;
 

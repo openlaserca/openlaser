@@ -38,6 +38,14 @@ OF SUCH DAMAGE.
 #include "usb_serial.h"
 #endif
 
+/* OpenLaser: shared safe-shutdown for all fault handlers (src/openlaser/hqpi_fault.c).
+   Only on boards that provide it (HQPI); other boards keep the plain loops. */
+#ifdef BOARD_HQPI_V1_4
+extern void openlaser_fault_safe(void) __attribute__((noreturn));
+#else
+static inline void openlaser_fault_safe(void) { while(1); }
+#endif
+
 /*!
     \brief      this function handles NMI exception
     \param[in]  none
@@ -46,6 +54,7 @@ OF SUCH DAMAGE.
 */
 void NMI_Handler(void)
 {
+    openlaser_fault_safe();   /* OpenLaser: laser off, drivers off, wait for watchdog */
 }
 
 /*!
@@ -56,8 +65,7 @@ void NMI_Handler(void)
 */
 void HardFault_Handler(void)
 {
-    /* if Hard Fault exception occurs, go to infinite loop */
-    while (1);
+    openlaser_fault_safe();   /* OpenLaser: laser off, drivers off, wait for watchdog */
 }
 
 /*!
@@ -68,8 +76,7 @@ void HardFault_Handler(void)
 */
 void MemManage_Handler(void)
 {
-    /* if Memory Manage exception occurs, go to infinite loop */
-    while (1);
+    openlaser_fault_safe();   /* OpenLaser */
 }
 
 /*!
@@ -80,8 +87,7 @@ void MemManage_Handler(void)
 */
 void BusFault_Handler(void)
 {
-    /* if Bus Fault exception occurs, go to infinite loop */
-    while (1);
+    openlaser_fault_safe();   /* OpenLaser */
 }
 
 /*!
@@ -92,8 +98,7 @@ void BusFault_Handler(void)
 */
 void UsageFault_Handler(void)
 {
-    /* if Usage Fault exception occurs, go to infinite loop */
-    while (1);
+    openlaser_fault_safe();   /* OpenLaser */
 }
 
 /*!
