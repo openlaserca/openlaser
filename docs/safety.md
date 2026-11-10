@@ -160,3 +160,23 @@ stays HIGH (GPIOA_OCTL 0xA81A).
 | `$OLTEST=HANG` (main loop frozen, ISRs running) | reset after ~1.06 s; startup reports "recovered from a WATCHDOG reset"; Idle; PA1 HIGH |
 | `$OLTEST=FAULT` (NULL function call) | reset after ~1.08 s; same report; Idle; PA1 HIGH |
 | FAULT, CPU halted over SWD inside the handler | exception 3 (HardFault), PC in `openlaser_fault_safe`; PA1 HIGH; PA8 switched from timer AF to output, LOW; PC15 HIGH (drivers disabled); PB11 LOW (reset); STEP/DIR LOW |
+
+## Early reset handler: laser pins safe within microseconds (2026-11-10)
+
+The framework's `Reset_Handler` copies `.data` and zeroes `.bss` at the 8 MHz
+reset clock before `SystemInit()`, where `openlaser_early_init()` was called.
+With this firmware's RAM size (640 + 2770 words) PA1 (LO) floated for
+**~2.7 ms** after every reset, longer than the PSU's <= 1 ms response. Resets
+can happen with the machine running and the laser armed (watchdog recovery,
+24 V brown-out).
+
+`src/openlaser/hqpi_reset.S` overrides the weak framework handler and calls
+`openlaser_early_init()` **first**, then the unchanged RAM setup.
+`openlaser_early_init()` is verified in the image to use no FPU instructions,
+no RAM variables and no calls (83 straight-line instructions).
+
+**Measured over SWD** (reset, halt, single-step; bench image `3eb670c7…`):
+GPIOA all floating inputs at the first instruction; **PA1 driven HIGH (laser
+off) after 18 instructions (~2-3 µs)**; PA8 LOW and PA5 LOW within the next
+60. The ~1000x shorter window is far below the PSU's response time. The PA1
+10 kΩ pull-up remains the only cover for power-up with a blank or halted chip.
