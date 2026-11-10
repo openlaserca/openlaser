@@ -36,6 +36,31 @@
 #define HQPI_LASER_PULLS_FITTED  0
 #endif
 
+/* ---- Axis-to-driver assignment ------------------------------------------
+   The two HR4988s have different sense resistors (docs/hardware.md, photo
+   evidence in docs/probing): the driver behind the "X" connector has R470
+   (0.47 ohm, max ~0.88 A), the one behind "Y" has R360 (0.36 ohm, ~1.15 A).
+   HQPI_SWAP_XY 1 gives the X AXIS the stronger driver: the X motor plugs into
+   the board's "Y" connector and the Y motor into the "X" connector. Step/dir
+   pins and the $140/$141 current limits follow. Limit inputs stay LX = X axis,
+   LY = Y axis (wire each axis's switch to its own input). Default 0 =
+   connectors used as labelled. */
+#ifndef HQPI_SWAP_XY
+#define HQPI_SWAP_XY 0
+#endif
+
+/* ---- Host serial speed ------------------------------------------------------
+   921600 baud (the stock Cloudray firmware's rate, owner 2026-11-10). 115200
+   was measured to keep up at 100 mm/s but the machine stuttered ("thinking")
+   on raster at 300 mm/s. CH341 supports up to 2 Mbaud; USART0 on the 120 MHz
+   APB2: BAUD register (120 MHz + 460800) / 921600 = 130 = 0x82 (USARTDIV
+   8.125) -> 923 077 baud, +0.16 %. The CH341 (12 MHz / 13) lands on the same
+   923 077, so the two ends match almost exactly.
+   LightBurn's device baud rate must be set to the same value. */
+#ifndef DRIVER_SERIAL_BAUD
+#define DRIVER_SERIAL_BAUD 921600
+#endif
+
 /* ---- Feature switches: only what the board physically has --------------- */
 #ifdef USB_SERIAL_CDC
 #error "HQPI V1.4 has no native USB: the host link is the CH341 on USART0. Do not define USB_SERIAL_CDC."

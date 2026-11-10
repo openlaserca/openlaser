@@ -42,6 +42,9 @@
 
 static stream_rx_buffer_t rxbuf = {0};
 static stream_tx_buffer_t txbuf = {0};
+// OpenLaser diagnostics: bytes queued by serialPutC and bytes written to the
+// UART by the TX interrupt (read over SWD to locate byte loss).
+volatile uint32_t ol_tx_queued = 0, ol_tx_sent = 0, ol_rx_bytes = 0, ol_rx_errors = 0;
 static enqueue_realtime_command_ptr enqueue_realtime_command = protocol_enqueue_realtime_command;
 
 /*static*/ io_stream_properties_t serial[] = {
@@ -162,7 +165,12 @@ static bool serialPutC (const uint8_t c)
     }
 
     txbuf.data[txbuf.head] = c;                         // Add data to buffer,
-    txbuf.head = next_head;                             // update head pointer and
+    // OpenLaser: barrier. Without it GCC stored head BEFORE the character (data[]
+    // is not volatile), so the TX interrupt could send a stale byte: measured
+    // ~4 corrupted "ok" replies per 10k-20k lines at 921600 ("o", "k", "kk").
+    __DMB();
+    txbuf.head = next_head;                             // update head pointer,
+    ol_tx_queued++;                                     // count it (diagnostics) and
     usart_interrupt_enable(USART,USART_INT_TBE);        // enable TX interrupts
     return true;
 }
@@ -187,7 +195,9 @@ static int32_t serialGetC (void)
     if(tail == rxbuf.head)
         return -1; // no data available
 
+    __DMB();                                    // OpenLaser: read data only after seeing head
     int32_t data = (int32_t)rxbuf.data[tail];   // Get next character
+    __DMB();                                    // OpenLaser: consume data before freeing the slot
     rxbuf.tail = BUFNEXT(tail, rxbuf);          // and update pointer
 
     return data;
@@ -229,7 +239,9 @@ const io_stream_t *serialInit (uint32_t baud_rate)
         .set_enqueue_rt_handler = serialSetRtHandler
     };
 
-    if(serial[0].flags.claimed || baud_rate != BAUD_RATE)
+    // OpenLaser: open at the requested rate (DRIVER_SERIAL_BAUD, driver.h) instead of
+    // rejecting anything but grblHAL's fixed BAUD_RATE (115200).
+    if(serial[0].flags.claimed || baud_rate == 0)
         return NULL;
 
     serial[0].flags.claimed = On;
@@ -242,7 +254,7 @@ const io_stream_t *serialInit (uint32_t baud_rate)
     gpio_init(UART_TX_RX_GPIO, GPIO_MODE_AF_PP, GPIO_OSPEED_50MHZ, UART_TX_GPIO_PIN);
     gpio_init(UART_TX_RX_GPIO, GPIO_MODE_IN_FLOATING, GPIO_OSPEED_50MHZ, UART_RX_GPIO_PIN);
 
-    /* USART configure 115200 8N1 */
+    /* USART configure <baud_rate> 8N1 */
     usart_deinit(USART);
     usart_word_length_set(USART, USART_WL_8BIT);
     usart_stop_bit_set(USART, USART_STB_1BIT);
@@ -261,7 +273,12 @@ const io_stream_t *serialInit (uint32_t baud_rate)
 void USART_IRQHandler (void)
 {
     if(RESET != usart_interrupt_flag_get(USART, USART_INT_FLAG_RBNE)) {
+        // OpenLaser diagnostics: count received bytes and UART receive errors
+        // (overrun / noise / framing), read before the data register.
+        if(USART_STAT0(USART) & (USART_STAT0_ORERR | USART_STAT0_NERR | USART_STAT0_FERR))
+            ol_rx_errors++;
         char data = usart_data_receive(USART);
+        ol_rx_bytes++;
         if(!enqueue_realtime_command(data)) {                   // Check and strip realtime commands...
             uint16_t next_head = BUFNEXT(rxbuf.head, rxbuf);    // Get and increment buffer pointer
             if(next_head == rxbuf.tail)                         // If buffer full
@@ -276,6 +293,7 @@ void USART_IRQHandler (void)
     if((RESET != usart_interrupt_flag_get(USART, USART_INT_FLAG_TBE)) && (RESET !=usart_flag_get(USART, USART_FLAG_TBE)))  {
         uint_fast16_t tail = txbuf.tail;                    // Get buffer pointer
         usart_data_transmit(USART, txbuf.data[tail]);       // Send next character
+        ol_tx_sent++;
         txbuf.tail = tail = BUFNEXT(tail, txbuf);           // and increment pointer
         if(tail == txbuf.head)                              // If buffer empty then
             usart_interrupt_disable(USART,USART_INT_TBE);   // disable UART TX interrupt

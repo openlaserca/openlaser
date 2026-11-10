@@ -33,18 +33,25 @@
 #define Z_STEP_BIT              0
 #define Z_DIRECTION_BIT         0
 
-// ---- Step outputs ----------------------------------------------------------
+// ---- Step / direction outputs ------------------------------------------------
+// HQPI_X_* / HQPI_Y_* name the board's DRIVERS ("X"/"Y" connectors).
+// HQPI_SWAP_XY (board_config.h) puts the X AXIS on the stronger "Y" driver.
 #define STEP_PORT               (void *)GPIOB
-#define X_STEP_PIN              HQPI_X_STEP_PIN      // PB6
-#define Y_STEP_PIN              HQPI_Y_STEP_PIN      // PB8
-#define Z_STEP_PIN              0                    // unused: Z is virtual
-#define STEP_OUTMODE            GPIO_MAP
-
-// ---- Direction outputs -----------------------------------------------------
 #define DIRECTION_PORT          (void *)GPIOB
+#if HQPI_SWAP_XY
+#define X_STEP_PIN              HQPI_Y_STEP_PIN      // PB8: "Y" connector driver (R360)
+#define X_DIRECTION_PIN         HQPI_Y_DIR_PIN       // PB9
+#define Y_STEP_PIN              HQPI_X_STEP_PIN      // PB6: "X" connector driver (R470)
+#define Y_DIRECTION_PIN         HQPI_X_DIR_PIN       // PB7
+#else
+#define X_STEP_PIN              HQPI_X_STEP_PIN      // PB6
 #define X_DIRECTION_PIN         HQPI_X_DIR_PIN       // PB7
+#define Y_STEP_PIN              HQPI_Y_STEP_PIN      // PB8
 #define Y_DIRECTION_PIN         HQPI_Y_DIR_PIN       // PB9
+#endif
+#define Z_STEP_PIN              0                    // unused: Z is virtual
 #define Z_DIRECTION_PIN         0                    // unused: Z is virtual
+#define STEP_OUTMODE            GPIO_MAP
 #define DIRECTION_OUTMODE       GPIO_MAP
 
 // ---- Driver enable: ONE shared HR4988 /ENABLE for X and Y (active low) -----

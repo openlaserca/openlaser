@@ -172,6 +172,12 @@ typedef struct {
 void board_init (void);
 #endif
 
+// OpenLaser: host serial baud rate, overridable per board (board_config.h).
+// grblHAL's stream.h fixes BAUD_RATE at 115200 without an #ifndef guard.
+#ifndef DRIVER_SERIAL_BAUD
+#define DRIVER_SERIAL_BAUD BAUD_RATE
+#endif
+
 bool driver_init (void);
 void gpio_irq_enable (const input_signal_t *input, pin_irq_mode_t irq_mode);
 void ioports_init(pin_group_pins_t *aux_inputs, pin_group_pins_t *aux_outputs);

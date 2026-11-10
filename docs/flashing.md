@@ -393,3 +393,42 @@ Results:
 | Jog Y +10 mm @ 600 mm/min, 160 steps/mm | **exactly a quarter turn** of the 0.9° test motor (owner): step-clock fix confirmed (the old bug would give a half turn) |
 | Jog Y -10 mm | back to -10.000, ~1 s |
 | Motor current | `$140=$141=500`: REF 1440 mV, X 382 mA, Y 500 mA (lower REF wins) |
+
+## Raster stutter investigation (2026-11-10)
+
+Symptom: in the machine, raster engraving paused mid-line ("thinking"), with
+deeper burns at the pauses. Test file: LightBurn raster, 500 mm/s, 20 %,
+0.1 mm line interval, 12.5 mm overscan, constant power (M3).
+
+Findings (bench, streamed with status logged every ~20 ms):
+
+1. **Not the serial link.** At 921600 (and even at 115200) the planner and RX
+   buffer stayed full; the file needs only ~1.8 KB/s on average.
+2. **Cause: grblHAL forces a full buffer sync for zero-step moves in M3 laser
+   mode** (`motion_control.c`). LightBurn emits sub-step moves such as
+   `X-0.006 S0` (one step = 1/78 mm); the file had 93. Each one drained the
+   planner, the head stopped, and constant power kept the laser on.
+3. Fixes: LightBurn M4 ("Constant Power Mode" off) avoids the sync (owner
+   confirmed on the stock board too); for M3, core patch
+   `patches/grbl-0001-m3-zero-step-nosync.patch` (THIRD_PARTY.md).
+
+| Same 25 000 lines | Planner-empty stops | Laser-on stalled samples | Slowest line |
+|---|---|---|---|
+| M3, unpatched | 16 | 36 | 0.866 s |
+| M4, unpatched | 1 | 0 | 0.662 s |
+| M3, patched | 2 (start/end) | 0 | 0.653 s |
+
+Also found: line ends are engraved below full speed (~23 200 mm/min) because
+the 12.5 mm overscan is shorter than the braking distance at 500 mm/s and
+6000 mm/s² (21 mm). Use ~22 mm overscan or more acceleration.
+
+### Serial reply integrity
+
+- A real TX race in the driver (head published before the character) was
+  fixed with barriers (THIRD_PARTY.md), but did not change the loss below.
+- Measured with firmware byte counters (`ol_tx_*`, `ol_rx_*` in serial.c, read
+  over SWD): **PC -> board: 310 000 bytes sent, 310 000 received, 0 UART
+  errors** (G-code arrives intact). **Board -> PC: every byte is transmitted by
+  the MCU, but ~1 in 10 000 is lost before the PC** (CH341 / USB / Windows
+  driver side), at 921600 and at exactly matched 1 000 000 baud alike. Effect:
+  an occasional lost `ok` or status character; LightBurn tolerates it.

@@ -1,0 +1,25 @@
+diff --git a/motion_control.c b/motion_control.c
+index fd60fce..4f4c3f7 100644
+--- a/motion_control.c
++++ b/motion_control.c
+@@ -180,8 +180,18 @@ bool mc_line (float *target, plan_line_data_t *pl_data)
+         // While in M3 laser mode also set spindle state and force a buffer sync
+         // if there is a coincident position passed.
+         if(!plan_buffer_line(target, pl_data) && pl_data->spindle.hal->cap.laser && pl_data->spindle.state.on && !pl_data->spindle.state.ccw) {
+-            protocol_buffer_synchronize();
+-            pl_data->spindle.hal->set_state(pl_data->spindle.hal, pl_data->spindle.state, pl_data->spindle.rpm);
++#ifdef OPENLASER_M3_ZERO_STEP_NOSYNC
++            // OpenLaser: a zero-step move (shorter than one step, e.g. LightBurn's
++            // "X-0.006 S0") must not stall M3 raster: with blocks still queued, its
++            // power change is superseded by the next block, which carries its own
++            // power. Only when nothing is queued is the original sync + set_state
++            // kept, so a final power change (e.g. S0) is applied while stationary.
++            if(plan_get_current_block() == NULL)
++#endif
++            {
++                protocol_buffer_synchronize();
++                pl_data->spindle.hal->set_state(pl_data->spindle.hal, pl_data->spindle.state, pl_data->spindle.rpm);
++            }
+         }
+ 
+ #ifdef KINEMATICS_API

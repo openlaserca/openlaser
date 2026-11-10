@@ -7,8 +7,9 @@
     - REF (pin 17) of BOTH HR4988s is driven by PA5 = DAC1_OUT, and REF
       follows the DAC directly (DAC 0 / 1000 / 3300 mV -> REF 5 mV / 1.0 V / 3.3 V).
     - Current limit I = REF / (8 x Rsense). Rsense from part markings:
-      X "R470" = 0.47 ohm (max ~880 mA at REF 3.3 V),
-      Y "R360" = 0.36 ohm (max ~1150 mA).
+      "X" connector driver "R470" = 0.47 ohm (max ~880 mA at REF 3.3 V),
+      "Y" connector driver "R360" = 0.36 ohm (max ~1150 mA).
+      With HQPI_SWAP_XY the X AXIS runs on the "Y" driver (and vice versa).
 
   One shared REF means the two axes cannot be set independently. The firmware
   uses the LOWER of the two requested REF voltages, so no motor ever runs
@@ -26,11 +27,19 @@
 #include "hqpi_pins.h"
 #include "hqpi_motor_current.h"
 
+/* Sense resistor of the driver each AXIS runs on (HQPI_SWAP_XY, board_config.h). */
+#if HQPI_SWAP_XY
+#define RSENSE_X_MOHM        360U     /* X axis on the "Y" connector driver (R360) */
+#define RSENSE_Y_MOHM        470U     /* Y axis on the "X" connector driver (R470) */
+#define MC_LIMITS_TEXT       "X max 1145, Y max 877 (axes swapped: X motor on the board's Y connector)"
+#else
 #define RSENSE_X_MOHM        470U
 #define RSENSE_Y_MOHM        360U
+#define MC_LIMITS_TEXT       "X max 877, Y max 1145"
+#endif
 #define REF_MAX_MV           3300U
-#define MAX_X_MA             ((REF_MAX_MV * 1000U) / (8U * RSENSE_X_MOHM))   /* 877 */
-#define MAX_Y_MA             ((REF_MAX_MV * 1000U) / (8U * RSENSE_Y_MOHM))   /* 1145 */
+#define MAX_X_MA             ((REF_MAX_MV * 1000U) / (8U * RSENSE_X_MOHM))   /* 877, or 1145 swapped */
+#define MAX_Y_MA             ((REF_MAX_MV * 1000U) / (8U * RSENSE_Y_MOHM))   /* 1145, or 877 swapped */
 
 #ifndef OPENLASER_DEFAULT_CURRENT_MA
 #define OPENLASER_DEFAULT_CURRENT_MA 500U   /* safe for any NEMA17 incl. the 0.5-0.6 A bench motor */
@@ -122,7 +131,7 @@ static const setting_detail_t mc_settings[] = {
 };
 
 static const setting_descr_t mc_descriptions[] = {
-    { Setting_AxisStepperCurrent, "Motor current limit in mA. X max 877, Y max 1145 (board sense resistors). "
+    { Setting_AxisStepperCurrent, "Motor current limit in mA. " MC_LIMITS_TEXT " (board sense resistors). "
                                   "Both drivers share one REF: the lower of the two settings decides, see $I." }
 };
 
@@ -161,6 +170,9 @@ static void on_report (bool newopt)
         strcat(buf, uitoa(ref_to_ma(ref_mv, RSENSE_Y_MOHM)));
         strcat(buf, "mA (shared REF)]" ASCII_EOL);
         hal.stream.write(buf);
+#if HQPI_SWAP_XY
+        hal.stream.write("[OPENLASER:XY SWAPPED - X motor on the board's Y connector, Y motor on X]" ASCII_EOL);
+#endif
         report_plugin("OpenLaser HQPI motor current", "0.1");
     }
 }

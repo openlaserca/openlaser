@@ -103,3 +103,6 @@ Step 3: pin 5: __   pin 6: __
 Step 4: header pin1=__ pin2=__ pin3=__ pin4=__
 Step 5: BOOT0 to GND = __ ohm;  NRST -> reset button? __
 ```
+
+- `sense_resistors.jpg`: upright crop of photo 2904 showing the X/Y connector labels and each driver's sense resistors (X: R470 = 0.47 Ω, Y: R360 = 0.36 Ω).
+- `x_connector_r470.jpg`: owner photo IMG_2912 (2026-11-10, metadata stripped): test motor plugged into the X connector; the X driver's two sense resistors read R470, the Y driver's R360.

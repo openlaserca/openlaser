@@ -31,3 +31,26 @@ DimDimKo repo), `boards/lunyee3axis.h`.
    - coolant code is compiled only when `COOLANT_ENABLE` is set;
    - `driver_setup()` releases the HQPI's shared HR4988 /RESET (PB11) once
      all stepper outputs are configured.
+5. Later driver fixes (all marked `OpenLaser` in the code):
+   - step timer clock = 2 x CK_APB1, and periods > 16 bits split into chunks
+     (TIMER1 is 16-bit on the GD32F303);
+   - no-op coolant hooks when coolant is disabled (the core calls them);
+   - shared stepper enable support used by the HQPI board map;
+   - host baud rate selectable per board (`DRIVER_SERIAL_BAUD`, HQPI 921600);
+     `serial.c` opens at the requested rate;
+   - `serial.c`: memory barriers in the TX `serialPutC` (character written
+     before `head` is published) and RX `serialGetC`. GCC had reordered the
+     TX stores, so the TX interrupt occasionally sent a stale byte
+     (bench-measured ~4 corrupted `ok` replies per 10k-20k lines);
+   - fault handlers (`gd32f30x_it.c`) call `openlaser_fault_safe()` on HQPI.
+
+## Patches to the grblHAL core (applied at build time)
+
+The core submodule stays at its pinned commit and is not edited in this repo.
+`tools/apply_core_patches.py` (PlatformIO pre-script) applies every
+`patches/grbl-*.patch` with `git apply` before a build, and skips patches that
+are already applied.
+
+| Patch | Change | Active when |
+|---|---|---|
+| `grbl-0001-m3-zero-step-nosync.patch` | `mc_line()`: a zero-step move in M3 laser mode no longer forces `protocol_buffer_synchronize()` while blocks are queued (its power change is superseded by the next block's own power); with an empty planner the original sync + `set_state` is kept. Fixes mid-line stops with the laser on (constant power) when LightBurn emits sub-step moves such as `X-0.006 S0` (bench-measured: 16 stops in 25k lines of an M3 raster). | `-D OPENLASER_M3_ZERO_STEP_NOSYNC` (HQPI builds) |

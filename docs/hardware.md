@@ -32,7 +32,7 @@ They are not continuity-verified.
 | Power | Buck converter: SOIC-8 marked like an **XLSEMI XL1509** (suffix unclear) with a 68 µH inductor "680", for 24 V → 5 V (presumably). Plus an unmarked-in-photo SOT-223 LDO, probably for 3.3 V. An SMB diode "GK B1? MG" on the input is probably reverse-polarity/TVS protection. | Medium |
 | Laser buffer (part 8) | **TI SN74LVC2G17** (marking "C175"), 5 V supply, non-inverting push-pull. PA1 → LO, PA8 → PWM, about 10 Ω series on each output. | **High:** marking plus pinout match |
 | Laser / EX3 interface (lower-left) | SOT-23-6 and SOT-23 transistors, three SOD-123 diodes, 1 kΩ/2 kΩ/10 kΩ resistors, a "0" Ω link, and several empty pads, next to the PWM and EX3 connectors | Visual only. This is almost certainly the PWM/LO output stage and the EX3 input conditioning. Trace it to find each output's **reset-state level**. |
-| Stepper sense | "R360" (0.36 Ω) on the Y driver, "R470" (0.47 Ω) on the X driver, "6801" (6.8 kΩ) parts nearby | Medium. **X and Y use different sense resistors, so the motor current differs per axis.** Probably intentional; it limits `$` current assumptions. |
+| Stepper sense | "R360" (0.36 Ω) on the Y driver, "R470" (0.47 Ω) on the X driver, "6801" (6.8 kΩ) parts nearby | **High** (re-checked 2026-11-10 on photo 2904 turned upright: the "X ◄" connector's driver carries the two R470 parts, the "Y ►" connector's driver the two R360; see docs/probing/sense_resistors.jpg). X max ≈ 0.88 A, Y ≈ 1.15 A. **X and Y use different sense resistors, so the motor current differs per axis.** Probably intentional; it limits `$` current assumptions. |
 | Unpopulated options | Several empty pads with "2x1" brackets near the EX1/EX2 inputs and near USB, suggesting assembly-option jumpers | Medium |
 
 ### Connectors (from silkscreen, front + back)
@@ -96,3 +96,27 @@ the original Cloudray firmware's `$60` maximum of 0.9. X therefore runs at
 ≈ 59 % of rated current (Y ≈ 77 %), so torque is reduced in proportion.
 Higher current would need a hardware change (lower Rsense), outside the
 current scope.
+
+### Option: X axis on the stronger driver (`HQPI_SWAP_XY`, 2026-11-10)
+
+Raster engraving puts the hardest work (fast reversals) on X, but the
+driver behind the board's "X" connector is the weaker one (R470, ~0.88 A).
+Build option `HQPI_SWAP_XY=1` (env `hqpi_v1_4_bench_swapxy`) swaps the axes:
+
+| | Default (connectors as labelled) | `HQPI_SWAP_XY=1` |
+|---|---|---|
+| X motor plugs into | "X" connector | **"Y" connector** |
+| Y motor plugs into | "Y" connector | **"X" connector** |
+| X axis step/dir | PB6 / PB7 | PB8 / PB9 |
+| `$140` (X) max | 877 mA | **1145 mA** |
+| `$141` (Y) max | 1145 mA | 877 mA |
+| Limit inputs | LX = X, LY = Y | unchanged: LX = X axis, LY = Y axis |
+
+Verified in the compiled image: step map X = 0x100 (PB8), Y = 0x040 (PB6);
+dir map X = 0x200 (PB9), Y = 0x080 (PB7). `$I` shows
+`[OPENLASER:XY SWAPPED ...]`. Settings saved under the other mode that exceed
+the new limits fall back to the 500 mA defaults at boot.
+
+Trade-off: Y (the heavier gantry) gets the 0.88 A driver; it mostly takes
+short line steps in raster, so keep its acceleration lower for vector work.
+Alternative with no swap: replace the X driver's two R470 with R360.

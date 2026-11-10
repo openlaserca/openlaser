@@ -1,0 +1,2 @@
+# Core patches must keep their exact bytes (git apply on a fresh checkout)
+patches/*.patch -text
