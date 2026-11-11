@@ -32,7 +32,7 @@ pyinstaller`); output: `tools/resonance/dist/OpenLaserResonance.exe` (~11 MB).
 3. **Sensor**: found automatically (USB 2E8A); "Test sensor" checks it.
 4. **Record X**, start `sweep-x.gc` in LightBurn, press **Stop X** when the
    head has stopped. Same for Y. Recordings are kept in
-   `Documents\OpenLaseresonance\` ("Load recording…" re-analyses one).
+   `Documents\OpenLaser\resonance\` ("Load recording…" re-analyses one).
 5. **Results**: resonance peaks, shaper candidates, and the `$120=` /
    `$121=` lines; **Copy** puts them on the clipboard for LightBurn's console.
 
