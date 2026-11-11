@@ -33,6 +33,48 @@ Planned pieces:
 
 Order: after grblHAL motion, current, acceleration and overscan are tuned.
 
+### Chosen approach (owner decision, 2026-11-10): PC helper app + LightBurn paste
+
+The owner's sensor is a FYSETC Portable Input Shaper (USB-C, RP2040 +
+ADXL345); neither the HQPI nor the SKR can host it. So:
+
+1. Helper app generates `sweep-x.gc` / `sweep-y.gc` (laser off): back-and-forth
+   moves of rising frequency, with a temporary higher acceleration. Limited by
+   step resolution (1/78 mm) to roughly 5-110 Hz, enough for typical laser
+   gantry resonances (~20-80 Hz).
+2. "Measure X": the app records the sensor while the user runs `sweep-x.gc`
+   in LightBurn (no COM-port sharing; no time sync needed: PSD of the whole
+   record, as in Klipper). Same for Y.
+3. The app prints ready-to-paste console lines (e.g. `$120=...`, later the
+   shaper settings once the firmware has them).
+
+Sensor access: replace the device's Klipper firmware with a small OpenLaser
+streaming firmware (ADXL345 at 3200 Hz -> USB CDC), installed by UF2
+drag-and-drop and reversible by copying Klipper's UF2 back. Wiring from
+FYSETC's official PIS.cfg (github.com/FYSETC/FYSETC-PortableInputShaper):
+CS gpio13, SCLK gpio10, MOSI gpio11, MISO gpio12 (= RP2040 hardware SPI1).
+Flash: hold the button while plugging in USB-C -> RPI-RP2 drive -> copy .uf2.
+
+### Earlier design (alternative): one-button calibration from LightBurn
+
+1. Fit the accelerometer to the laser head (cable to the controller).
+2. LightBurn macro "Calibrate resonance" sends `$OLSHAPE=RUN`: the firmware
+   locks the laser off, sweeps X then Y, reads the sensor directly, computes
+   the spectrum, fits shaper type + frequency per axis, and prints the result
+   (shaper, frequency, suggested max acceleration) to the console.
+3. Macro "Apply" (`$OLSHAPE=SAVE`) stores the values as normal `$` settings in
+   flash; "Discard" keeps the old ones. Remove the sensor.
+
+Why the sensor must connect to the controller: LightBurn macros can only send
+commands to the controller; they cannot run PC programs or read USB devices.
+So the sensor (ADXL345 over SPI) is wired to the controller and the firmware
+does everything. Platform: SKR 1.4 (spare SPI headers); the HQPI has almost
+no free pins. The FYSETC PIS is a self-contained USB device; usable only via
+a PC helper app (LightBurn must release the COM port meanwhile), or directly
+if its board exposes the sensor's SPI pins (to check). A bare ADXL345 module
+is the simplest option. LPC1768 has no FPU: the one-off analysis still fits
+(software float, seconds).
+
 ## Performance board option: BTT SKR 1.4 / 1.4 Turbo + TMC2209
 
 **Owner has SKR 1.4 boards and TMC2209 drivers on hand (2026-11-10) and will

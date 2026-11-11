@@ -8,3 +8,6 @@
 
 # On-chip firmware backups: never commit
 firmware-backup/
+
+# Built UF2 images (rebuild with pio run in tools/pis_firmware)
+*.uf2
