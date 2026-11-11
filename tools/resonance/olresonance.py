@@ -43,6 +43,7 @@ TEST_DAMPINGS = (0.075, 0.1, 0.15)
 SHAPER_VIBRATION_REDUCTION = 20.0
 TARGET_SMOOTHING = 0.12       # same as Klipper's default
 SCV = 5.0                     # square corner velocity used in smoothing estimate (mm/s)
+MIN_SWEEP_RMS_G = 0.05        # below this in 5-110 Hz there was no real sweep motion
 
 try:
     import numpy as np        # optional
@@ -99,8 +100,14 @@ def find_sensor_port():
     return None
 
 
-def record(port, out_path, seconds=None, stop_on_enter=True):
-    """Stream the sensor to a CSV file: t_s,x_g,y_g,z_g."""
+def record(port, out_path, seconds=None, stop_on_enter=True, stop_event=None,
+           progress=None):
+    """Stream the sensor to a CSV file: t_s,x_g,y_g,z_g.
+
+    Stops after `seconds`, when `stop_event` is set (GUI), or on Enter (CLI).
+    `progress(elapsed_s, samples)` is called about twice a second. Returns a
+    dict with samples, seconds, rate, gaps, fifo_full. Raises RuntimeError if
+    the sensor does not answer as an OpenLaser streamer."""
     import serial
     import threading
     s = serial.Serial(port, 115200, timeout=0.05)
@@ -113,15 +120,16 @@ def record(port, out_path, seconds=None, stop_on_enter=True):
     info = s.read(200).decode("ascii", "replace").strip()
     if "OLPIS" not in info:
         s.close()
-        raise SystemExit("Sensor did not answer as OLPIS (got %r). Is the OpenLaser "
-                         "streamer firmware installed?" % info)
+        raise RuntimeError("Sensor did not answer as OLPIS (got %r). Is the OpenLaser "
+                           "streamer firmware installed?" % info)
     if "ERROR" in info:
         s.close()
-        raise SystemExit("Sensor reports: " + info)
-    print("Sensor:", info)
+        raise RuntimeError("Sensor reports: " + info)
+    if progress is None:
+        print("Sensor:", info)
 
-    stop = threading.Event()
-    if stop_on_enter and seconds is None:
+    stop = stop_event or threading.Event()
+    if stop_on_enter and seconds is None and stop_event is None:
         threading.Thread(target=lambda: (input(), stop.set()), daemon=True).start()
 
     s.write(b"s")
@@ -131,6 +139,7 @@ def record(port, out_path, seconds=None, stop_on_enter=True):
     gaps = 0
     last_seq = None
     t0 = time.time()
+    last_report = t0
     with open(out_path, "w") as f:
         f.write("t_s,x_g,y_g,z_g\n")
         while not stop.is_set():
@@ -166,21 +175,28 @@ def record(port, out_path, seconds=None, stop_on_enter=True):
                                                        z * G_PER_LSB))
                 n_samples += count
                 buf = buf[need:]
-            if seconds is None and not stop_on_enter:
+            now = time.time()
+            el = now - t0
+            if now - last_report < 0.5:
                 continue
-            el = time.time() - t0
-            if int(el * 2) != int((el - 0.05) * 2):
+            last_report = now
+            if progress is not None:
+                progress(el, n_samples)
+            else:
                 sys.stdout.write("\r  recording %5.1f s, %7d samples (%.0f/s)  " %
                                  (el, n_samples, n_samples / max(el, 1e-3)))
                 sys.stdout.flush()
     s.write(b"x")
     s.close()
     el = time.time() - t0
-    print("\n  done: %d samples in %.1f s (%.0f/s), frame gaps %d, FIFO-full frames %d"
-          % (n_samples, el, n_samples / max(el, 1e-3), gaps, lost_flags))
-    if gaps or lost_flags:
-        print("  WARNING: some samples may be missing; results are still usable if few.")
-    return n_samples
+    stats = dict(samples=n_samples, seconds=el, rate=n_samples / max(el, 1e-3),
+                 gaps=gaps, fifo_full=lost_flags)
+    if progress is None:
+        print("\n  done: %d samples in %.1f s (%.0f/s), frame gaps %d, FIFO-full frames %d"
+              % (n_samples, el, stats["rate"], gaps, lost_flags))
+        if gaps or lost_flags:
+            print("  WARNING: some samples may be missing; results are still usable if few.")
+    return stats
 
 
 # ------------------------------------------------------------------- analysis
@@ -391,7 +407,7 @@ def analyze(path, axis, ring_tol_mm=0.05):
     xs, ys, zs, fs = load_csv(path)
     n = len(xs)
     if n < 4096:
-        raise SystemExit("%s: only %d samples, too short to analyse." % (path, n))
+        raise RuntimeError("%s: only %d samples, too short to analyse." % (path, n))
     print("\n== %s axis: %s (%d samples, %.1f s)" % (axis, path, n, n / fs))
     sig = {}
     for k, v in (("x", xs), ("y", ys), ("z", zs)):
@@ -400,7 +416,18 @@ def analyze(path, axis, ring_tol_mm=0.05):
     for k in ("x", "y", "z"):
         freqs, p = welch_psd(sig[k], fs)
         psd_sum = p if psd_sum is None else [a + b for a, b in zip(psd_sum, p)]
-    peaks = find_peaks(freqs, psd_sum)
+    # Sanity check: the sweep shakes the head at ~0.3-0.6 g between 5 and
+    # 110 Hz; a sensor at rest shows ~0.01 g there. Without real motion the
+    # "peaks" are just noise and must not produce settings.
+    df = freqs[1] - freqs[0]
+    band_rms_g = math.sqrt(sum(p for f, p in zip(freqs, psd_sum) if 5.0 <= f <= 110.0) * df) \
+        / MM_S2_PER_G
+    print("  motion in the 5-110 Hz band: %.3f g RMS" % band_rms_g)
+    if band_rms_g < MIN_SWEEP_RMS_G:
+        print("  NO SWEEP MOTION DETECTED (below %.2f g): was the sweep file running, and is "
+              "the sensor fixed to the head? No settings suggested." % MIN_SWEEP_RMS_G)
+        return None
+    peaks = find_peaks(freqs, psd_sum, 5.0, 110.0)   # the sweep only excites up to ~100 Hz
     if not peaks:
         print("  no clear resonance peak found")
         return None
@@ -418,6 +445,18 @@ def analyze(path, axis, ring_tol_mm=0.05):
     best = min(fits, key=lambda r: r[3] * (r[2] ** 1.5 + r[2] * 0.2 + 0.01))
     return dict(axis=axis, f0=f0, peaks=peaks, accel_no_shaper=a_no_shaper,
                 best_shaper=best, fits=fits)
+
+
+def paste_lines(results):
+    """The lines to paste into LightBurn's console ($120/$121)."""
+    out = []
+    for r in results:
+        if r is None:
+            continue
+        idx = 0 if r["axis"] == "X" else 1
+        rec = int(round(min(r["accel_no_shaper"], 20000) / 100.0) * 100)
+        out.append("$12%d=%d" % (idx, rec))
+    return out
 
 
 def print_paste(results, current_accels):
@@ -537,7 +576,10 @@ def main():
     sp.set_defaults(func=cmd_run)
 
     a = p.parse_args()
-    a.func(a)
+    try:
+        a.func(a)
+    except RuntimeError as e:
+        raise SystemExit(str(e))
 
 
 if __name__ == "__main__":

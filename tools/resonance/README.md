@@ -19,7 +19,28 @@ To go back to Klipper later: copy a Klipper `.uf2` the same way.
 Pins (from FYSETC's official PIS.cfg): CS gpio13, SCLK gpio10, MOSI gpio11,
 MISO gpio12 (RP2040 SPI1).
 
-## Measuring
+## The app (recommended): OpenLaserResonance.exe
+
+A Windows app with buttons for the whole workflow; nothing else to install.
+Build it with `build_exe.bat` (Python 3 with tkinter + `pip install pyserial
+pyinstaller`); output: `tools/resonance/dist/OpenLaserResonance.exe` (~11 MB).
+
+1. **Machine settings**: enter your `$100`, `$120`, `$121`, `$110`, `$111`
+   (remembered for next time).
+2. **Save sweep files…**: choose a folder; writes `sweep-x.gc` and
+   `sweep-y.gc`. Load them in LightBurn (laser power at zero).
+3. **Sensor**: found automatically (USB 2E8A); "Test sensor" checks it.
+4. **Record X**, start `sweep-x.gc` in LightBurn, press **Stop X** when the
+   head has stopped. Same for Y. Recordings are kept in
+   `Documents\OpenLaseresonance\` ("Load recording…" re-analyses one).
+5. **Results**: resonance peaks, shaper candidates, and the `$120=` /
+   `$121=` lines; **Copy** puts them on the clipboard for LightBurn's console.
+
+If the recording shows no real sweep motion (sensor loose, sweep not
+running), the app says so and suggests no settings.
+
+## Command line (same engine)
+
 
 Needs Python 3 with pyserial (PlatformIO's Python has it):
 
@@ -51,6 +72,11 @@ Single steps: `sweep`, `record`, `analyze` (see `--help`).
   re-implemented here.
 
 ## Checked so far
+
+- GUI (scripted test): saves both sweep files, analyses a recording, fills the
+  paste field and copies it; records from the real sensor via Record/Stop.
+- A recording without motion (sensor at rest: 0.016 g in 5-110 Hz) is
+  rejected instead of producing a bogus "resonance".
 
 - Simulated 42 Hz resonance: found at 41.7 Hz; shapers fitted at 41-42 Hz.
 - Real sensor at rest: ~3145 samples/s (the ADXL345 clock runs ~1.7 % slow;
