@@ -81,6 +81,20 @@ Single steps: `sweep`, `record`, `analyze` (see `--help`).
   app suggests only one test step (+33 %). Raise stepwise with a test
   engraving each time; stop when the start position drifts (skipped steps)
   and back off ~20 %.
+- **Raster speed range** (section 4 in the app; `speedrange` on the command
+  line): ringing depends on acceleration, not speed, but speed decides how
+  long the head cruises through the overscan before reaching the image, so
+  how much of the line-end ringing has died out. For each speed between
+  your slowest and fastest it shows the X ripple (from the line-end
+  reversal) and Y ripple (from the line step) left at the image edge, and
+  the shortest overscan that keeps both below the allowed ripple (default
+  0.01 mm). It runs for the current settings and again for the suggested
+  ones. Model: one resonance per axis, damping ratio estimated from the
+  width of the gain peak (worst-case phase; Y over f0 +-10 %). Example:
+
+  ```
+  python olresonance.py speedrange --x resonance-x.csv --y resonance-y.csv --accel-x 6000 --accel-y 3000 --vmin 150 --vmax 400 --overscan 20
+  ```
 - **Shaper candidates (ZV/MZV/EI)**: for when the firmware gets input
   shaping (docs/roadmap.md). Method after Klipper's shaper_calibrate,
   re-implemented here.
@@ -96,6 +110,9 @@ Single steps: `sweep`, `record`, `analyze` (see `--help`).
 - Cloudray machine, 2026-11-10 (sensor on the head): X gain ~1 from 20 to
   65 Hz, broad peak 81-99 Hz (centre 91 Hz, gain 4.2): ringing is not the
   limit up to ~16500 mm/s^2, suggestion is a torque test step to 8000.
-  Y peak 35 Hz (gain 2.7): $121=2400.
+  Y peak 35 Hz (gain 2.7): $121=2400. Damping ~0.11 (X), ~0.21 (Y).
+  Speed range 150-500 mm/s at $120=6000: 20 mm overscan is enough up to
+  ~430 mm/s; 500 mm/s needs 26 mm (21 mm of it is the acceleration
+  distance). At $120=8000: 23 mm.
 - Real sensor at rest: ~3145 samples/s (the ADXL345 clock runs ~1.7 % slow;
   the analysis uses the measured rate), no lost frames, gravity 1.01 g.

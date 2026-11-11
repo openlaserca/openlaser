@@ -61,7 +61,7 @@ intermediate power).
 | Image mode | Dither (Jarvis/Stucki) or Threshold at high speed | Suits the tube's slow response |
 | Line interval / DPI | Coarser at high speed (e.g. 0.1-0.15 mm) | Longer, cleaner dots; fewer G-code lines |
 | Bidirectional | On, **with** scanning offset calibrated | Halves the time; offset fixes the shift |
-| Overscan | >= v^2 / (2 a), e.g. ~22 mm at 500 mm/s with $120=6000 | Full speed across the whole engraved area |
+| Overscan | >= v^2 / (2 a) plus time for ringing to die out: OpenLaserResonance section 4 gives it per speed (measured machine: 20 mm up to ~430 mm/s, 26 mm at 500 mm/s with $120=6000) | Full speed, settled head across the whole engraved area |
 | Constant Power Mode (M3) | Either M3 or M4 is fine with OpenLaser | M3 stutter fixed in firmware (docs/flashing.md) |
 | Min power (M4) | Raise if the middle of lines comes out faint | Keeps the tube above its firing threshold |
 | Fast whitespace scan | On | Crosses empty areas at travel speed |

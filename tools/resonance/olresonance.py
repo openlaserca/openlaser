@@ -29,6 +29,8 @@ so the laser stays off. Run them with the laser PSU's power at zero anyway.
 
 import argparse
 import cmath
+import contextlib
+import io
 import math
 import os
 import struct
@@ -579,10 +581,96 @@ def analyze(path, axis, ring_tol_mm=0.05, accel=None):
                                      "  (unreliable)" if edge else ""))
     ok_fits = [r for r in fits if not r[5]] or fits
     best = min(ok_fits, key=lambda r: r[3] * (r[2] ** 1.5 + r[2] * 0.2 + 0.01))
+    # Damping ratio from the half-power width of the gain peak (Q = f0 / width).
+    # Rough, but enough for the speed-range estimate. Unknown when the peak was
+    # not inside the sweep: assume 0.10.
+    if lower_bound:
+        zeta = 0.10
+    else:
+        half = peak_gain / math.sqrt(2.0)
+        above = [f for f, g, _ in bins if g >= half]
+        width = max(above) - min(above) + 2.5
+        zeta = max(0.03, min(0.4, width / (2.0 * f_res)))
+    print("  damping ratio ~%.2f%s" % (zeta, " (assumed)" if lower_bound else
+                                         " (from the peak width)"))
     return dict(axis=axis, f0=f_res, lower_bound=lower_bound, peak_gain=peak_gain,
                 gain_bins=bins, accel_no_shaper=suggest, accel_ring=a_ring, note=note,
                 accel_used=accel, best_shaper=best, fits=fits, weak=weak,
-                band_rms_g=band_rms_g)
+                band_rms_g=band_rms_g, damping=zeta)
+
+
+# ------------------------------------------------------------ speed range (raster)
+def _step_move_residual(d, a, f0, zeta):
+    """Ringing amplitude (mm) right after a short bang-bang move of length d
+    (accelerate +a, then decelerate -a) on a single resonance f0/zeta. Worst
+    case over f0 +-10 % (the measured frequency is not exact)."""
+    t1 = math.sqrt(d / a)
+    worst = 0.0
+    for k in range(11):
+        w = 2.0 * math.pi * f0 * (0.9 + 0.02 * k)
+        wd = w * math.sqrt(1.0 - zeta * zeta)
+        # three acceleration steps: +a at 0, -2a at t1, +a at 2 t1
+        re = im = 0.0
+        for c, t in ((1.0, 0.0), (-2.0, t1), (1.0, 2.0 * t1)):
+            e = c * math.exp(-zeta * w * (2.0 * t1 - t))
+            re += e * math.cos(wd * t)
+            im += e * math.sin(wd * t)
+        worst = max(worst, (a / (w * w)) * math.hypot(re, im))
+    return worst
+
+
+def speed_range(rx, ry, accel_x, accel_y, vmin=150.0, vmax=400.0, overscan=20.0,
+                line_mm=0.1, tol=0.01, nspeeds=6):
+    """Raster engraving model (X scans, Y steps one line interval at each X
+    reversal). For each speed: the ringing left when the head reaches the
+    engraved area, and the shortest overscan that brings it below `tol` mm.
+
+    X: the reversal is an acceleration pulse of length 2v/a (worst-case phase:
+    amplitude a/w^2 (1 + e^-zeta w T)); it then decays while the head
+    accelerates and cruises through the overscan. Y: the line step rings and
+    decays over the same time. rx/ry are analyze() results (either may be None).
+    Returns (rows, text)."""
+    speeds = [vmin + (vmax - vmin) * i / max(1, nspeeds - 1) for i in range(nspeeds)]
+    rows = []
+    for v in speeds:
+        d_acc = v * v / (2.0 * accel_x)
+        cruise = overscan - d_acc
+        t_acc = v / accel_x
+        row = dict(speed=v, accel_dist=d_acc, short=cruise < 0, x=None, y=None)
+        need_t = 0.0
+        if rx is not None:
+            w, z = 2.0 * math.pi * rx["f0"], rx["damping"]
+            T = 2.0 * v / accel_x
+            amp = accel_x / (w * w) * min(1.0 + math.exp(-z * w * T), w * T)
+            row["x"] = amp * math.exp(-z * w * max(0.0, cruise) / v)
+            if amp > tol:
+                need_t = max(need_t, math.log(amp / tol) / (z * w))
+        if ry is not None:
+            w, z = 2.0 * math.pi * ry["f0"], ry["damping"]
+            r0 = _step_move_residual(line_mm, accel_y, ry["f0"], z)
+            row["y"] = r0 * math.exp(-z * w * (t_acc + max(0.0, cruise) / v))
+            if r0 > tol:
+                need_t = max(need_t, math.log(r0 / tol) / (z * w) - t_acc)
+        row["min_overscan"] = math.ceil(d_acc + v * max(0.0, need_t))
+        rows.append(row)
+
+    def mm(x):
+        return "   -   " if x is None else "%7.3f" % x
+    out = ["Raster speed range: $120=%.0f, $121=%.0f, overscan %.1f mm, line interval "
+           "%.2f mm, allowed ripple %.3f mm" % (accel_x, accel_y, overscan, line_mm, tol),
+           "  speed   accel dist   X ripple   Y ripple   min overscan",
+           "  mm/s       mm          mm         mm          mm"]
+    for r in rows:
+        out.append("  %5.0f   %8.1f    %s    %s     %5d%s" % (
+            r["speed"], r["accel_dist"], mm(r["x"]), mm(r["y"]), r["min_overscan"],
+            "   OVERSCAN TOO SHORT: still accelerating in the image" if r["short"] else
+            "   ripple above allowed" if max(r["x"] or 0, r["y"] or 0) > tol else ""))
+    worst = max(r["min_overscan"] for r in rows)
+    out.append("  -> overscan of at least %d mm covers %.0f-%.0f mm/s at these settings "
+               "(LightBurn: Overscanning, in the layer's settings)." % (worst, vmin, vmax))
+    out.append("  Model: one resonance per axis, damping estimated from the sweep. "
+               "Confirm with a test engraving at the lowest and highest speed.")
+    return rows, "\n".join(out)
 
 
 def paste_lines(results):
@@ -640,6 +728,20 @@ def cmd_record(a):
 def cmd_analyze(a):
     r = analyze(a.file, a.axis, a.ring_tol, a.accel)
     print_paste([r], {})
+
+
+def cmd_speedrange(a):
+    rx = ry = None
+    with contextlib.redirect_stdout(io.StringIO()):
+        if a.x:
+            rx = analyze(a.x, "X", 0.05, a.accel_x)
+        if a.y:
+            ry = analyze(a.y, "Y", 0.05, a.accel_y)
+    if rx is None and ry is None:
+        raise SystemExit("Give at least one usable recording (--x and/or --y).")
+    for acc in [a.accel_x] + ([a.try_accel_x] if a.try_accel_x else []):
+        print(speed_range(rx, ry, acc, a.accel_y, a.vmin, a.vmax, a.overscan,
+                          a.line_interval, a.tol)[1] + "\n")
 
 
 def cmd_run(a):
@@ -701,6 +803,19 @@ def main():
     sp.add_argument("--accel", type=float, help="acceleration the sweep ran with "
                     "($120/$121); default 6000 for X, 3000 for Y")
     sp.set_defaults(func=cmd_analyze)
+
+    sp = sub.add_parser("speedrange", help="raster ripple and minimum overscan per speed")
+    sp.add_argument("--x", help="X recording (csv)")
+    sp.add_argument("--y", help="Y recording (csv)")
+    sp.add_argument("--accel-x", type=float, default=6000.0, help="current $120")
+    sp.add_argument("--accel-y", type=float, default=3000.0, help="current $121")
+    sp.add_argument("--try-accel-x", type=float, help="also show this $120")
+    sp.add_argument("--vmin", type=float, default=150.0, help="mm/s")
+    sp.add_argument("--vmax", type=float, default=400.0, help="mm/s")
+    sp.add_argument("--overscan", type=float, default=20.0, help="mm")
+    sp.add_argument("--line-interval", type=float, default=0.1, help="mm")
+    sp.add_argument("--tol", type=float, default=0.01, help="allowed ripple in the image, mm")
+    sp.set_defaults(func=cmd_speedrange)
 
     sp = sub.add_parser("run")
     sp.add_argument("--port")

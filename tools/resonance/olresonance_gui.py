@@ -34,7 +34,15 @@ DATA_DIR = os.path.join(os.path.expanduser("~"), "Documents", "OpenLaser", "reso
 DEFAULTS = {
     "steps_per_mm": 78.0, "accel_x": 6000.0, "accel_y": 3000.0,
     "max_rate_x": 30000.0, "max_rate_y": 6000.0, "ring_tol": 0.05,
+    "vmin": 150.0, "vmax": 400.0, "overscan": 20.0, "line_mm": 0.1, "ripple_tol": 0.01,
 }
+RANGE_FIELDS = (
+    ("vmin", "Slowest speed, mm/s"),
+    ("vmax", "Fastest speed, mm/s"),
+    ("overscan", "Overscan, mm"),
+    ("line_mm", "Line interval, mm"),
+    ("ripple_tol", "Allowed ripple, mm"),
+)
 FIELDS = (
     ("steps_per_mm", "Steps per mm ($100/$101)"),
     ("accel_x", "X acceleration ($120), mm/s²"),
@@ -68,7 +76,7 @@ class App:
     def __init__(self, root):
         self.root = root
         root.title(APP_NAME)
-        root.minsize(760, 640)
+        root.minsize(760, 720)
         self.q = queue.Queue()
         self.results = {"X": None, "Y": None}
         self.rec_stop = None
@@ -125,8 +133,22 @@ class App:
             ttk.Button(f, text="Load recording…", command=lambda a=axis: self.load_csv(a)).grid(
                 row=r, column=2, padx=6, sticky="w")
 
+        # --- raster speed range
+        f = ttk.LabelFrame(main, text="4. Raster speed range: ripple at the image edge and the "
+                                      "overscan needed (uses the measurements above)")
+        f.pack(fill="x", **pad)
+        for i, (key, label) in enumerate(RANGE_FIELDS):
+            ttk.Label(f, text=label).grid(row=i // 3, column=(i % 3) * 2, sticky="w",
+                                          padx=6, pady=3)
+            v = tk.StringVar(value=("%g" % s[key]))
+            self.vars[key] = v
+            ttk.Entry(f, textvariable=v, width=8).grid(row=i // 3, column=(i % 3) * 2 + 1,
+                                                      sticky="w", padx=6, pady=3)
+        ttk.Button(f, text="Check speed range", command=self.check_range).grid(
+            row=1, column=4, columnspan=2, padx=6, pady=3, sticky="w")
+
         # --- results
-        f = ttk.LabelFrame(main, text="4. Results")
+        f = ttk.LabelFrame(main, text="5. Results")
         f.pack(fill="both", expand=True, **pad)
         self.out = tk.Text(f, height=14, wrap="word", font=("Consolas", 9))
         self.out.pack(fill="both", expand=True, padx=6, pady=6)
@@ -145,7 +167,7 @@ class App:
     # ---------------------------------------------------------------- helpers
     def settings(self):
         s = {}
-        for key, label in FIELDS:
+        for key, label in FIELDS + RANGE_FIELDS:
             try:
                 s[key] = float(self.vars[key].get())
             except ValueError:
@@ -338,6 +360,30 @@ class App:
                          "unreliable." % r["band_rms_g"])
         lines = olr.paste_lines([self.results["X"], self.results["Y"]])
         self.paste.set("  ".join(lines))
+
+    def check_range(self):
+        try:
+            s = self.settings()
+        except ValueError as e:
+            messagebox.showerror(APP_NAME, str(e))
+            return
+        rx, ry = self.results["X"], self.results["Y"]
+        if rx is None and ry is None:
+            messagebox.showinfo(APP_NAME, "Measure X and/or Y first (or Load recording…).")
+            return
+        if s["vmax"] < s["vmin"]:
+            messagebox.showerror(APP_NAME, "Fastest speed is below the slowest speed.")
+            return
+        # current settings, then the suggested ones (if different)
+        cur = (s["accel_x"], s["accel_y"])
+        sug = tuple(round(r["accel_no_shaper"] / 100.0) * 100 if r is not None else c
+                    for r, c in ((rx, cur[0]), (ry, cur[1])))
+        for (ax, ay), what in ((cur, "current settings"), (sug, "suggested settings")):
+            if what.startswith("suggested") and sug == cur:
+                break
+            self.log("\n[%s]\n" % what + olr.speed_range(
+                rx, ry, ax, ay, s["vmin"], s["vmax"], s["overscan"], s["line_mm"],
+                s["ripple_tol"])[1])
 
     def copy_paste(self):
         lines = olr.paste_lines([self.results["X"], self.results["Y"]])
