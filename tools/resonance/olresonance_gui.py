@@ -320,10 +320,17 @@ class App:
             line = olr.paste_lines([r])[0]
             rec = int(line.split("=")[1])
             hint = "raise" if rec > cur else "lower" if rec < cur else "keep"
-            self.rec_lbl[axis].configure(text="main resonance %.1f Hz → %s (now %d: %s)" %
-                                         (r["f0"], line, cur, hint))
-            name, f, vib, sm, amax = r["best_shaper"]
+            weak = r.get("weak")
+            self.rec_lbl[axis].configure(text="main resonance %.1f Hz → %s (now %d: %s)%s" %
+                                         (r["f0"], line, cur, hint,
+                                          "  ⚠ WEAK SIGNAL: fix sensor rigidly, re-measure"
+                                          if weak else ""))
+            name, f, vib, sm, amax = r["best_shaper"][:5]
             self.log("Recommended shaper for %s (future firmware): %s at %.1f Hz" % (axis, name, f))
+            if weak:
+                self.log("NOTE: motion only %.2f g in the swept band (expect 0.2 g or more). "
+                         "The sensor is probably not rigidly fixed; treat these numbers as "
+                         "unreliable." % r["band_rms_g"])
         lines = olr.paste_lines([self.results["X"], self.results["Y"]])
         self.paste.set("  ".join(lines))
 

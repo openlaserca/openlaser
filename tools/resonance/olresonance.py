@@ -44,6 +44,8 @@ SHAPER_VIBRATION_REDUCTION = 20.0
 TARGET_SMOOTHING = 0.12       # same as Klipper's default
 SCV = 5.0                     # square corner velocity used in smoothing estimate (mm/s)
 MIN_SWEEP_RMS_G = 0.05        # below this in 5-110 Hz there was no real sweep motion
+WEAK_SWEEP_RMS_G = 0.15       # below this: signal weak, sensor probably not rigidly fixed
+SWEEP_FMAX = 100.0            # highest frequency the generated sweeps reach
 
 try:
     import numpy as np        # optional
@@ -365,8 +367,9 @@ def max_accel_for_smoothing(A, T, target=TARGET_SMOOTHING):
     return lo
 
 
-def fit_shapers(freqs, psd, fmin=10.0, fmax=110.0):
-    band = [(f, p) for f, p in zip(freqs, psd) if 5.0 <= f <= 200.0]
+def fit_shapers(freqs, psd, fmin=10.0, fmax=SWEEP_FMAX):
+    # Only the swept band carries real information; beyond it is noise.
+    band = [(f, p) for f, p in zip(freqs, psd) if 5.0 <= f <= fmax * 1.1]
     bf = [f for f, _ in band]
     bp = [p for _, p in band]
     results = []
@@ -381,8 +384,9 @@ def fit_shapers(freqs, psd, fmin=10.0, fmax=110.0):
             if best is None or score < best[0]:
                 best = (score, f, vib, sm, max_accel_for_smoothing(A, T))
             f += 0.2
-        results.append((name,) + best[1:])
-    return results  # (name, freq, vibrations, smoothing@5000, max_accel)
+        at_edge = best[1] <= fmin + 1.0 or best[1] >= fmax - 1.0
+        results.append((name,) + best[1:] + (at_edge,))
+    return results  # (name, freq, vibrations, smoothing@5000, max_accel, at_edge)
 
 
 def find_peaks(freqs, psd, fmin=5.0, fmax=150.0, count=3):
@@ -427,6 +431,10 @@ def analyze(path, axis, ring_tol_mm=0.05):
         print("  NO SWEEP MOTION DETECTED (below %.2f g): was the sweep file running, and is "
               "the sensor fixed to the head? No settings suggested." % MIN_SWEEP_RMS_G)
         return None
+    weak = band_rms_g < WEAK_SWEEP_RMS_G
+    if weak:
+        print("  WARNING: weak signal (below %.2f g). The sensor is probably not fixed "
+              "rigidly to the moving part: results are unreliable." % WEAK_SWEEP_RMS_G)
     peaks = find_peaks(freqs, psd_sum, 5.0, 110.0)   # the sweep only excites up to ~100 Hz
     if not peaks:
         print("  no clear resonance peak found")
@@ -439,12 +447,14 @@ def analyze(path, axis, ring_tol_mm=0.05):
           "%.2f mm up to ~%.0f mm/s^2" % (f0, ring_tol_mm, a_no_shaper))
     fits = fit_shapers(freqs, psd_sum)
     print("  input shaper candidates (for when the firmware supports shaping):")
-    for name, f, vib, sm, amax in fits:
+    for name, f, vib, sm, amax, edge in fits:
         print("    %-4s %6.1f Hz  remaining vibrations %5.1f %%  smoothing %.3f  "
-              "max accel %6.0f" % (name, f, vib * 100.0, sm, amax))
-    best = min(fits, key=lambda r: r[3] * (r[2] ** 1.5 + r[2] * 0.2 + 0.01))
+              "max accel %6.0f%s" % (name, f, vib * 100.0, sm, amax,
+                                     "  (at search limit: unreliable)" if edge else ""))
+    ok_fits = [r for r in fits if not r[5]] or fits
+    best = min(ok_fits, key=lambda r: r[3] * (r[2] ** 1.5 + r[2] * 0.2 + 0.01))
     return dict(axis=axis, f0=f0, peaks=peaks, accel_no_shaper=a_no_shaper,
-                best_shaper=best, fits=fits)
+                best_shaper=best, fits=fits, weak=weak, band_rms_g=band_rms_g)
 
 
 def paste_lines(results):
@@ -476,7 +486,10 @@ def print_paste(results, current_accels):
     for r in results:
         if r is None:
             continue
-        name, f, vib, sm, amax = r["best_shaper"]
+        name, f, vib, sm, amax = r["best_shaper"][:5]
+        if r.get("weak"):
+            print("NOTE %s: weak signal - fix the sensor rigidly and measure again before "
+                  "trusting these numbers." % r["axis"])
         print("Recommended shaper for %s (future firmware): %s at %.1f Hz "
               "(max accel with shaping ~%.0f)" % (r["axis"], name, f, amax))
 
