@@ -64,11 +64,23 @@ Single steps: `sweep`, `record`, `analyze` (see `--help`).
 
 ## What the numbers mean
 
-- **Resonance peaks**: frequencies where the machine rings.
-- **`$120=` / `$121=`**: the acceleration at which ringing after a speed
-  change stays under `--ring-tol` (default 0.05 mm), estimated as
-  tol x (2 pi f)^2 for the main peak. A starting point; confirm on real
-  engravings.
+- **Gain table**: the sweep shakes the axis at a rising frequency. For each
+  short window the app finds the frequency being driven and compares the
+  head's measured acceleration with what the motor commanded (the sweep's
+  square-wave acceleration +-a has a fundamental of 4a/pi). Gain 1 = the
+  head follows the motor exactly; above 1 the machine resonates. This needs
+  the acceleration the sweep ran with, so set `$120`/`$121` in the app (or
+  `--accel` on the command line) to the machine's actual values.
+- **Main resonance**: centre of the gain peak (all bins within 80 % of the
+  highest gain). "At or above" (shown as >=) when the gain is still rising
+  at the end of the sweep.
+- **`$120=` / `$121=`**: ringing after a speed change stays under
+  `--ring-tol` (default 0.05 mm) up to tol x (2 pi f)^2. If that is below
+  the current acceleration, the app suggests lowering to it. If it is far
+  above, ringing is not the limit, motor torque is (not measured here): the
+  app suggests only one test step (+33 %). Raise stepwise with a test
+  engraving each time; stop when the start position drifts (skipped steps)
+  and back off ~20 %.
 - **Shaper candidates (ZV/MZV/EI)**: for when the firmware gets input
   shaping (docs/roadmap.md). Method after Klipper's shaper_calibrate,
   re-implemented here.
@@ -80,6 +92,10 @@ Single steps: `sweep`, `record`, `analyze` (see `--help`).
 - A recording without motion (sensor at rest: 0.016 g in 5-110 Hz) is
   rejected instead of producing a bogus "resonance".
 
-- Simulated 42 Hz resonance: found at 41.7 Hz; shapers fitted at 41-42 Hz.
+- Simulated 42 Hz resonance: found at 42.4 Hz (gain tracking).
+- Cloudray machine, 2026-11-10 (sensor on the head): X gain ~1 from 20 to
+  65 Hz, broad peak 81-99 Hz (centre 91 Hz, gain 4.2): ringing is not the
+  limit up to ~16500 mm/s^2, suggestion is a torque test step to 8000.
+  Y peak 35 Hz (gain 2.7): $121=2400.
 - Real sensor at rest: ~3145 samples/s (the ADXL345 clock runs ~1.7 % slow;
   the analysis uses the measured rate), no lost frames, gravity 1.01 g.

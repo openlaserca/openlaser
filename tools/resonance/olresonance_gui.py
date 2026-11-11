@@ -302,7 +302,8 @@ class App:
         buf = io.StringIO()
         try:
             with contextlib.redirect_stdout(buf):
-                r = olr.analyze(path, axis, s["ring_tol"])
+                r = olr.analyze(path, axis, s["ring_tol"],
+                                s["accel_x" if axis == "X" else "accel_y"])
         except Exception as e:
             self.ui(self.rec_lbl[axis].configure, {"text": "analysis failed: %s" % e})
             return
@@ -321,12 +322,16 @@ class App:
             rec = int(line.split("=")[1])
             hint = "raise" if rec > cur else "lower" if rec < cur else "keep"
             weak = r.get("weak")
-            self.rec_lbl[axis].configure(text="main resonance %.1f Hz → %s (now %d: %s)%s" %
-                                         (r["f0"], line, cur, hint,
+            self.rec_lbl[axis].configure(text="main resonance %s%.1f Hz → %s (now %d: %s)%s" %
+                                         ("≥ " if r.get("lower_bound") else "", r["f0"],
+                                          line, cur, hint,
                                           "  ⚠ WEAK SIGNAL: fix sensor rigidly, re-measure"
                                           if weak else ""))
+            self.log("%s: %s" % (axis, r["note"]))
             name, f, vib, sm, amax = r["best_shaper"][:5]
-            self.log("Recommended shaper for %s (future firmware): %s at %.1f Hz" % (axis, name, f))
+            if not r.get("lower_bound"):
+                self.log("Recommended shaper for %s (future firmware): %s at %.1f Hz" %
+                         (axis, name, f))
             if weak:
                 self.log("NOTE: motion only %.2f g in the swept band (expect 0.2 g or more). "
                          "The sensor is probably not rigidly fixed; treat these numbers as "

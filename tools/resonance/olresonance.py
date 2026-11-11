@@ -407,22 +407,94 @@ def find_peaks(freqs, psd, fmin=5.0, fmax=150.0, count=3):
     return [fp for fp in peaks if fp[1] >= top * 0.25][:count]
 
 
-def analyze(path, axis, ring_tol_mm=0.05):
+def principal_direction(xyz):
+    """Unit vector of the dominant motion direction (top eigenvector of the
+    3x3 covariance, by power iteration). The sensor's mounting orientation
+    therefore does not matter."""
+    n = len(xyz[0])
+    step = max(1, n // 20000)
+    m = [sum(c[::step]) / len(c[::step]) for c in xyz]
+    C = [[0.0] * 3 for _ in range(3)]
+    for i in range(0, n, step):
+        v = [xyz[k][i] - m[k] for k in range(3)]
+        for a in range(3):
+            for b in range(3):
+                C[a][b] += v[a] * v[b]
+    vec = [1.0, 1.0, 1.0]
+    for _ in range(50):
+        w = [sum(C[a][b] * vec[b] for b in range(3)) for a in range(3)]
+        norm = math.sqrt(sum(x * x for x in w)) or 1.0
+        vec = [x / norm for x in w]
+    lam = sum(vec[a] * sum(C[a][b] * vec[b] for b in range(3)) for a in range(3))
+    tr = C[0][0] + C[1][1] + C[2][2]
+    return vec, (lam / tr if tr > 0 else 0.0)
+
+
+def gain_tracking(sig, fs, accel, nwin=2048, fmin=4.0, fmax=115.0):
+    """Follow the sweep: in each short window find the frequency being driven
+    (the strongest component in fmin..fmax) and the measured acceleration
+    amplitude at it, divided by the commanded fundamental. The sweep's
+    square-wave acceleration (+-a) has a fundamental of 4a/pi, so gain 1 means
+    the head follows the motor exactly; above 1 the machine resonates.
+    Returns a list of (drive_hz, gain)."""
+    hop = nwin // 2
+    if np is not None:
+        win = np.hanning(nwin)
+        wsum = float(win.sum())
+        x = np.asarray(sig, dtype=float)
+    else:
+        win = [0.5 - 0.5 * math.cos(2 * math.pi * i / (nwin - 1)) for i in range(nwin)]
+        wsum = sum(win)
+    kmin = int(math.ceil(fmin * nwin / fs))
+    kmax = int(fmax * nwin / fs)
+    out = []
+    for s0 in range(0, len(sig) - nwin, hop):
+        if np is not None:
+            seg = x[s0:s0 + nwin]
+            mag = [float(v) for v in np.abs(np.fft.rfft((seg - seg.mean()) * win))]
+        else:
+            seg = sig[s0:s0 + nwin]
+            mean = sum(seg) / nwin
+            spec = _fft([(v - mean) * w for v, w in zip(seg, win)])
+            mag = [abs(spec[k]) for k in range(nwin // 2 + 1)]
+        k = max(range(kmin, kmax + 1), key=lambda j: mag[j])
+        a, b, c = mag[k - 1], mag[k], mag[k + 1]
+        den = a - 2 * b + c
+        off = 0.5 * (a - c) / den if den != 0 else 0.0
+        f = (k + max(-0.5, min(0.5, off))) * fs / nwin
+        out.append((f, b * 2.0 / wsum))
+    if not out:
+        return []
+    top = max(a for _, a in out)
+    expected = 4.0 * accel / math.pi
+    return [(f, a / expected) for f, a in out if a > 0.15 * top]
+
+
+def bin_gain(track, width=2.5):
+    bins = {}
+    for f, g in track:
+        bins.setdefault(int(f // width), []).append(g)
+    return [((b + 0.5) * width, sum(v) / len(v), len(v)) for b, v in sorted(bins.items())]
+
+
+def analyze(path, axis, ring_tol_mm=0.05, accel=None):
+    """Analyse a sweep recording. `accel` is the acceleration ($120/$121) the
+    sweep ran with; it is needed for the gain (response / command)."""
+    if accel is None:
+        accel = 6000.0 if axis == "X" else 3000.0
     xs, ys, zs, fs = load_csv(path)
     n = len(xs)
     if n < 4096:
         raise RuntimeError("%s: only %d samples, too short to analyse." % (path, n))
-    print("\n== %s axis: %s (%d samples, %.1f s)" % (axis, path, n, n / fs))
-    sig = {}
-    for k, v in (("x", xs), ("y", ys), ("z", zs)):
-        sig[k] = [g * MM_S2_PER_G for g in v]
+    print("\n== %s axis: %s (%d samples, %.1f s, sweep accel %.0f mm/s^2)" %
+          (axis, path, n, n / fs, accel))
+    xyz = [[g * MM_S2_PER_G for g in v] for v in (xs, ys, zs)]
+
+    # Sanity check: real sweep motion between 5 and 110 Hz.
     psd_sum = None
-    for k in ("x", "y", "z"):
-        freqs, p = welch_psd(sig[k], fs)
+    for c in xyz:
+        freqs, p = welch_psd(c, fs)
         psd_sum = p if psd_sum is None else [a + b for a, b in zip(psd_sum, p)]
-    # Sanity check: the sweep shakes the head at ~0.3-0.6 g between 5 and
-    # 110 Hz; a sensor at rest shows ~0.01 g there. Without real motion the
-    # "peaks" are just noise and must not produce settings.
     df = freqs[1] - freqs[0]
     band_rms_g = math.sqrt(sum(p for f, p in zip(freqs, psd_sum) if 5.0 <= f <= 110.0) * df) \
         / MM_S2_PER_G
@@ -435,26 +507,82 @@ def analyze(path, axis, ring_tol_mm=0.05):
     if weak:
         print("  WARNING: weak signal (below %.2f g). The sensor is probably not fixed "
               "rigidly to the moving part: results are unreliable." % WEAK_SWEEP_RMS_G)
-    peaks = find_peaks(freqs, psd_sum, 5.0, 110.0)   # the sweep only excites up to ~100 Hz
-    if not peaks:
-        print("  no clear resonance peak found")
+
+    # Gain along the motion direction, following the sweep.
+    d, share = principal_direction(xyz)
+    sig = [d[0] * a + d[1] * b + d[2] * c for a, b, c in zip(*xyz)]
+    track = gain_tracking(sig, fs, accel)
+    bins = [b for b in bin_gain(track) if b[2] >= 2]
+    if len(bins) < 4:
+        print("  could not follow the sweep (too few windows); no settings suggested")
         return None
-    print("  resonance peaks: " + ", ".join("%.1f Hz" % f for f, _ in peaks))
-    f0 = peaks[0][0]
-    w0 = 2.0 * math.pi * f0
-    a_no_shaper = ring_tol_mm * w0 * w0
-    print("  main resonance %.1f Hz -> without input shaping, ringing stays below "
-          "%.2f mm up to ~%.0f mm/s^2" % (f0, ring_tol_mm, a_no_shaper))
-    fits = fit_shapers(freqs, psd_sum)
-    print("  input shaper candidates (for when the firmware supports shaping):")
+    f_lo, f_hi = bins[0][0], bins[-1][0]
+    print("  sweep followed from %.0f to %.0f Hz; gain = head motion / commanded motion:" %
+          (f_lo, f_hi))
+    gmax = max(g for _, g, _ in bins)
+    print("\n".join("    %5.1f Hz  gain %4.2f  %s" % (f, g, "#" * int(round(20 * g / gmax)))
+                    for f, g, _ in bins))
+
+    # Main resonance: highest gain (refined by a weighted centroid of its
+    # neighbours). If the gain is still near its maximum at the end of the
+    # followed range, the resonance is at or above that frequency.
+    i = max(range(len(bins)), key=lambda j: bins[j][1])
+    peak_gain = bins[i][1]
+    # Broad peaks (e.g. 81-99 Hz on the real X axis) need a robust centre:
+    # gain-weighted centroid of all bins within 80 % of the peak gain.
+    nb = [b for b in bins if b[1] >= 0.8 * peak_gain]
+    f_res = sum(f * g for f, g, _ in nb) / sum(g for _, g, _ in nb)
+    rising = i >= len(bins) - 2 and bins[-1][1] >= 0.85 * peak_gain
+    flat = peak_gain < 1.3
+    if flat:
+        print("  no significant resonance below %.0f Hz (gain stays below 1.3)" % f_hi)
+        f_res, lower_bound = f_hi, True
+    elif rising:
+        print("  main resonance AT OR ABOVE %.0f Hz (gain still rising at the end of the "
+              "sweep, peak gain %.1f)" % (f_hi, peak_gain))
+        f_res, lower_bound = max(f_res, f_hi), True
+    else:
+        print("  main resonance %.1f Hz (peak gain %.1f)" % (f_res, peak_gain))
+        lower_bound = False
+
+    w0 = 2.0 * math.pi * f_res
+    a_ring = ring_tol_mm * w0 * w0
+    # Never suggest more than one test step (+33 %) above the acceleration the
+    # sweep ran with: the motor's torque limit is not measured here.
+    step = round(accel * 1.33 / 100.0) * 100
+    if a_ring <= accel:
+        suggest = a_ring
+        note = ("ringing reaches %.2f mm already at ~%.0f mm/s^2: lower to that "
+                "(input shaping would allow more)." % (ring_tol_mm, a_ring))
+    elif a_ring > step:
+        suggest = step
+        note = ("ringing is not the limit (it stays below %.2f mm up to ~%s%.0f mm/s^2); "
+                "motor torque is. Next test step: %.0f. Raise stepwise with a test engraving "
+                "each time; stop when the start position drifts (skipped steps) and back "
+                "off ~20 %%." % (ring_tol_mm, ">" if lower_bound else "", a_ring, step))
+    else:
+        suggest = a_ring
+        note = ("ringing stays below %.2f mm up to ~%.0f mm/s^2 (without input shaping); "
+                "confirm with a test engraving." % (ring_tol_mm, a_ring))
+    print("  -> " + note)
+
+    gf = [f for f, _, _ in bins]
+    gp = [g * g for _, g, _ in bins]
+    fits = fit_shapers(gf, gp, fmin=max(10.0, f_lo), fmax=f_hi)
+    if lower_bound:
+        fits = [r[:5] + (True,) for r in fits]
+    print("  input shaper candidates (for when the firmware supports shaping)%s:" %
+          (": unreliable, resonance outside the swept range" if lower_bound else ""))
     for name, f, vib, sm, amax, edge in fits:
         print("    %-4s %6.1f Hz  remaining vibrations %5.1f %%  smoothing %.3f  "
               "max accel %6.0f%s" % (name, f, vib * 100.0, sm, amax,
-                                     "  (at search limit: unreliable)" if edge else ""))
+                                     "  (unreliable)" if edge else ""))
     ok_fits = [r for r in fits if not r[5]] or fits
     best = min(ok_fits, key=lambda r: r[3] * (r[2] ** 1.5 + r[2] * 0.2 + 0.01))
-    return dict(axis=axis, f0=f0, peaks=peaks, accel_no_shaper=a_no_shaper,
-                best_shaper=best, fits=fits, weak=weak, band_rms_g=band_rms_g)
+    return dict(axis=axis, f0=f_res, lower_bound=lower_bound, peak_gain=peak_gain,
+                gain_bins=bins, accel_no_shaper=suggest, accel_ring=a_ring, note=note,
+                accel_used=accel, best_shaper=best, fits=fits, weak=weak,
+                band_rms_g=band_rms_g)
 
 
 def paste_lines(results):
@@ -464,34 +592,28 @@ def paste_lines(results):
         if r is None:
             continue
         idx = 0 if r["axis"] == "X" else 1
-        rec = int(round(min(r["accel_no_shaper"], 20000) / 100.0) * 100)
-        out.append("$12%d=%d" % (idx, rec))
+        out.append("$12%d=%d" % (idx, int(round(r["accel_no_shaper"] / 100.0) * 100)))
     return out
 
 
 def print_paste(results, current_accels):
+    rs = [r for r in results if r is not None]
     print("\n================ paste into LightBurn's console ================")
-    for r in results:
-        if r is None:
-            continue
-        idx = 0 if r["axis"] == "X" else 1
-        cur = current_accels.get(r["axis"])
-        rec = int(round(min(r["accel_no_shaper"], 20000) / 100.0) * 100)
-        note = ""
-        if cur is not None:
-            note = "   (now %d: %s)" % (cur, "raise" if rec > cur else "lower" if rec < cur
-                                          else "keep")
-        print("$12%d=%d%s" % (idx, rec, note))
+    for r, line in zip(rs, paste_lines(rs)):
+        cur = current_accels.get(r["axis"], r.get("accel_used"))
+        rec = int(line.split("=")[1])
+        print(line + ("   (now %d: %s)" % (cur, "raise" if rec > cur else "lower"
+                                          if rec < cur else "keep") if cur else ""))
     print("================================================================")
-    for r in results:
-        if r is None:
-            continue
-        name, f, vib, sm, amax = r["best_shaper"][:5]
+    for r in rs:
         if r.get("weak"):
             print("NOTE %s: weak signal - fix the sensor rigidly and measure again before "
                   "trusting these numbers." % r["axis"])
-        print("Recommended shaper for %s (future firmware): %s at %.1f Hz "
-              "(max accel with shaping ~%.0f)" % (r["axis"], name, f, amax))
+        print("%s: %s" % (r["axis"], r["note"]))
+        name, f, vib, sm, amax = r["best_shaper"][:5]
+        if not r.get("lower_bound"):
+            print("Recommended shaper for %s (future firmware): %s at %.1f Hz "
+                  "(max accel with shaping ~%.0f)" % (r["axis"], name, f, amax))
 
 
 # ------------------------------------------------------------------ CLI / guide
@@ -516,7 +638,7 @@ def cmd_record(a):
 
 
 def cmd_analyze(a):
-    r = analyze(a.file, a.axis, a.ring_tol)
+    r = analyze(a.file, a.axis, a.ring_tol, a.accel)
     print_paste([r], {})
 
 
@@ -544,7 +666,7 @@ def cmd_run(a):
         print("Recording. Run the file now. Press Enter when the head has stopped "
               "(~%.0f s)." % t)
         record(port, csv)
-        results.append(analyze(csv, axis, a.ring_tol))
+        results.append(analyze(csv, axis, a.ring_tol, accel))
     print_paste(results, {"X": a.accel_x, "Y": a.accel_y})
 
 
@@ -576,6 +698,8 @@ def main():
     sp.add_argument("file")
     sp.add_argument("--axis", choices=("X", "Y"), required=True)
     sp.add_argument("--ring-tol", type=float, default=0.05, help="allowed ringing mm")
+    sp.add_argument("--accel", type=float, help="acceleration the sweep ran with "
+                    "($120/$121); default 6000 for X, 3000 for Y")
     sp.set_defaults(func=cmd_analyze)
 
     sp = sub.add_parser("run")
