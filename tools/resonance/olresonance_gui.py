@@ -5,7 +5,7 @@ olresonance_gui.py - OpenLaser Resonance: Windows app for the FYSETC PIS
 Part of OpenLaser. GPLv3-or-later (see LICENSE).
 
 Buttons for the whole workflow:
-  1. Save the sweep G-code files (load them in LightBurn).
+  1. Save the sweep G-code files (run them with LightBurn: File > Run GCode).
   2. Pick / test the sensor.
   3. Record X and Y while LightBurn runs the sweeps.
   4. Read the results and copy the $ lines to paste into LightBurn's console.
@@ -91,7 +91,7 @@ class App:
                                                        sticky="w", padx=6, pady=3)
 
         # --- step 1: sweep files
-        f = ttk.LabelFrame(main, text="1. Sweep files (run in LightBurn with the laser power at zero)")
+        f = ttk.LabelFrame(main, text="1. Sweep files: run with LightBurn File > Run GCode (not Import), laser power at zero")
         f.pack(fill="x", **pad)
         ttk.Button(f, text="Save sweep files…", command=self.save_sweeps).pack(side="left", padx=6, pady=6)
         self.sweep_lbl = ttk.Label(f, text="Writes sweep-x.gc and sweep-y.gc to a folder you choose.")
@@ -109,7 +109,7 @@ class App:
         self.sensor_lbl.pack(side="left", padx=6)
 
         # --- step 3: measure
-        f = ttk.LabelFrame(main, text="3. Measure: press Record, start the matching sweep in LightBurn, "
+        f = ttk.LabelFrame(main, text="3. Measure: press Record, then LightBurn File > Run GCode with the matching sweep, "
                                       "press Stop when the head has stopped")
         f.pack(fill="x", **pad)
         self.rec_btn = {}
@@ -259,7 +259,7 @@ class App:
         for a in ("X", "Y"):
             if a != axis:
                 self.rec_btn[a].configure(state="disabled")
-        self.rec_lbl[axis].configure(text="recording… start sweep-%s.gc in LightBurn now" % axis.lower())
+        self.rec_lbl[axis].configure(text="recording… now LightBurn File > Run GCode: sweep-%s.gc" % axis.lower())
 
         def progress(el, n):
             self.ui(self.rec_lbl[axis].configure,

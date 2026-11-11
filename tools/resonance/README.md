@@ -28,9 +28,11 @@ pyinstaller`); output: `tools/resonance/dist/OpenLaserResonance.exe` (~11 MB).
 1. **Machine settings**: enter your `$100`, `$120`, `$121`, `$110`, `$111`
    (remembered for next time).
 2. **Save sweep files…**: choose a folder; writes `sweep-x.gc` and
-   `sweep-y.gc`. Load them in LightBurn (laser power at zero).
+   `sweep-y.gc`. Run them with LightBurn **File > Run GCode** (not Import: Import
+   finds "nothing" because the files contain only motion). Laser power at zero.
+   The sweep moves relative to where the head is: jog to a free spot first.
 3. **Sensor**: found automatically (USB 2E8A); "Test sensor" checks it.
-4. **Record X**, start `sweep-x.gc` in LightBurn, press **Stop X** when the
+4. **Record X**, then in LightBurn **File > Run GCode** `sweep-x.gc`, press **Stop X** when the
    head has stopped. Same for Y. Recordings are kept in
    `Documents\OpenLaser\resonance\` ("Load recording…" re-analyses one).
 5. **Results**: resonance peaks, shaper candidates, and the `$120=` /
@@ -52,7 +54,7 @@ Use your machine's actual `$120`, `$121`, `$110`, `$111`, `$100`. The guided
 run, per axis:
 
 1. Fix the sensor firmly on the laser head; laser PSU power at zero.
-2. It writes `sweep-x.gc` / `sweep-y.gc`. Load it in LightBurn.
+2. It writes `sweep-x.gc` / `sweep-y.gc` (run later with File > Run GCode).
 3. Press Enter to start recording, start the file in LightBurn, press Enter
    when the head has stopped (about 1.5 minutes per axis).
 4. It prints the resonance peaks, input-shaper candidates and a `$120=` /

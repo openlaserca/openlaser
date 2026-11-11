@@ -525,7 +525,7 @@ def cmd_run(a):
         print("1. Fix the sensor firmly on the laser head (cable not pulling).")
         print("2. Laser PSU power at zero. Head where it can move %.0f mm in +%s."
               % (accel / (16.0 * f_lo * f_lo) + 1, axis))
-        print("3. LightBurn: $12%d must be %d. Load %s (do not run yet)."
+        print("3. LightBurn: $12%d must be %d. Next you run %s with File > Run GCode."
               % (0 if axis == "X" else 1, accel, gc))
         input("Press Enter to start recording, then start the file in LightBurn ...")
         print("Recording. Run the file now. Press Enter when the head has stopped "
