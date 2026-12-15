@@ -77,6 +77,8 @@ is the simplest option. LPC1768 has no FPU: the one-off analysis still fits
 
 ## Performance board option: BTT SKR 1.4 / 1.4 Turbo + TMC2209
 
+Full plan (touch screen, WiFi, SD, drivers, self-tuning): docs/skr-port-plan.md.
+
 **Owner has SKR 1.4 boards and TMC2209 drivers on hand (2026-11-10) and will
 do the wiring.** Variant (owner, 2026-11-10): **plain SKR 1.4, LPC1768,
 100 MHz** (not the Turbo). 100 MHz is ample for grblHAL at the ~40 kHz step

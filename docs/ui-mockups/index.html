@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OpenLaser touch screen mockup</title>
+<meta name="claude:search" content="Clickable mockup of a 480 by 800 portrait touch screen for a CO2 laser engraver controller. Jog the head, browse and preview files, run a job with pause, stop and overrides, edit macros and try the alarm dialogs. Dark theme with fake data.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#0b0d10;--s1:#161a20;--s2:#222833;--line:#39414e;--tx:#f3f5f8;--mut:#a9b2bf;--amber:#ffb020;--green:#2ec46f;--yellow:#ffd23f;--red:#e5484d;--blue:#4aa8ff}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:#050608;color:var(--tx);font-family:system-ui,"Segoe UI",Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums;padding:16px;display:flex;gap:24px;justify-content:center;align-items:flex-start;flex-wrap:wrap}
+button{font:inherit;color:inherit;cursor:pointer;user-select:none;touch-action:manipulation;border:2px solid var(--line);background:var(--s2);border-radius:12px}
+button:active{filter:brightness(1.35)}
+button:disabled{opacity:.35;cursor:default}
+[data-jog],[data-hold],#fire{touch-action:none}
+#frameWrap{position:relative;flex:none}
+#device{width:480px;height:800px;background:var(--bg);display:flex;flex-direction:column;position:absolute;top:0;left:0;transform-origin:0 0;overflow:hidden;outline:2px solid #2a2f38}
+#device.armed::after{content:"";position:absolute;inset:0;border:6px solid var(--red);pointer-events:none;z-index:60}
+/* status bar */
+#status{height:64px;flex:none;display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--s1);border-bottom:2px solid var(--line)}
+#pill{width:150px;flex:none;height:48px;border:0;font-size:23px;font-weight:800;letter-spacing:.5px;color:#06120b;background:var(--green)}
+#pill.Run,#pill.Jog{background:var(--blue)}#pill.Hold,#pill.Door{background:var(--yellow);color:#1d1600}#pill.Alarm,#pill.Lost{background:var(--red);color:#fff;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{filter:brightness(1.5)}}
+#owner{height:48px;width:72px;flex:none;margin-right:auto;display:flex;align-items:center;justify-content:center;color:var(--green);border-color:var(--green)}
+#owner.pc{color:var(--blue);border-color:var(--blue)}
+#owner svg{width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.ind{font-size:12px;font-weight:700;color:var(--mut);text-align:center;width:36px;flex:none;line-height:1.25}
+.ind b{display:block;font-size:16px;color:var(--green)}.ind.off b{color:var(--line)}.ind.bad{color:var(--red)}.ind.bad b{color:var(--red)}
+#banner{flex:none;background:var(--red);color:#fff;font-weight:800;font-size:20px;text-align:center;padding:8px;display:none;z-index:55}
+#screen{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+#screen>*{flex:none}
+#jobbar{flex:none;height:96px;display:none;gap:10px;padding:8px 12px;background:var(--s1);border-top:2px solid var(--line);position:relative}
+#jobbar button{flex:1;font-size:30px;font-weight:900;border:0}
+.pause{background:var(--yellow)!important;color:#1d1600}.go{background:var(--green)!important;color:#05210f;border-color:var(--green)!important}.stop{background:var(--red)!important;color:#fff;border-color:var(--red)!important}
+nav{flex:none;height:72px;display:grid;grid-template-columns:repeat(5,1fr);background:var(--s1);border-top:2px solid var(--line);position:relative}
+nav button{border:0;border-radius:0;background:none;font-size:16px;font-weight:700;color:var(--mut);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+nav button i{font-style:normal;font-size:23px;line-height:1}
+nav button.on{color:var(--amber);background:var(--s2);box-shadow:inset 0 4px 0 var(--amber)}
+/* pieces */
+.card{background:var(--s1);border:2px solid var(--line);border-radius:12px;padding:8px 12px}
+.lbl{font-size:14px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.8px}
+.row{display:flex;gap:8px;align-items:center}.row>*{flex:1;min-width:0}
+h1{font-size:22px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dro{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.dro .v{font-size:40px;font-weight:800;line-height:1.05}.dro .v small{font-size:20px;color:var(--amber);margin-right:8px}
+.dro .m{font-size:16px;color:var(--mut)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.seg.three{grid-auto-flow:row;grid-template-columns:repeat(3,1fr)}
+.seg button{height:64px;font-size:21px;font-weight:700}
+.seg button.on,.tog.on{background:var(--amber);border-color:var(--amber);color:#1c1200}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:88px;gap:8px}
+.pad button{font-size:34px;font-weight:700}
+.pad.tight{grid-auto-rows:68px}
+.pad .diag{font-size:26px;color:var(--mut)}
+.pad .halt{border-color:var(--red);color:var(--red);font-size:19px;font-weight:800;background:transparent}
+.macros{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:70px;gap:8px}
+.macros button{font-size:17px;font-weight:700;line-height:1.15;padding:2px}
+.macros button.hl{border-color:var(--amber);box-shadow:0 0 0 3px var(--amber) inset}
+.big{height:88px;font-size:28px;font-weight:900;width:100%}
+.mid{height:64px;font-size:19px;font-weight:700}
+.note{font-size:17px;color:var(--mut);line-height:1.4}
+.warnline{background:#3a2a08;border:2px solid var(--amber);border-radius:12px;padding:10px 12px;font-size:17px;font-weight:700;width:100%;text-align:left}
+canvas{display:block;background:#000;border:2px solid var(--line);border-radius:12px;width:456px}
+.file{display:flex;gap:8px;height:84px}
+.file>button:first-child{flex:1;min-width:0;display:flex;gap:10px;align-items:center;text-align:left;padding:6px 10px;background:var(--s1)}
+.file canvas{width:66px;height:66px;border-radius:6px;flex:none}
+.file .n{font-size:19px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.file .s{font-size:15px;color:var(--mut)}
+.file .del{width:68px;font-size:15px;color:var(--mut);font-weight:700}
+.set{display:block;font-size:15px;color:var(--mut)}
+.tile{text-align:center}
+#screen[data-s=job]{gap:6px}#screen[data-s=job] .tile b{font-size:28px}.tile b{display:block;font-size:34px;line-height:1.15}
+.pct{font-size:52px;font-weight:900;line-height:1}
+.bar{height:18px;background:var(--s2);border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--amber)}
+.ov{display:grid;grid-template-columns:84px 1fr 104px 1fr;gap:8px;align-items:center}
+.ov button{height:64px;font-size:21px;font-weight:800}
+.ov .cur{font-size:21px}
+.legend{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mut)}
+.legend i{flex:1;height:10px;border-radius:5px;background:linear-gradient(90deg,#2bd4ff,#ffd23f,#ff4438)}
+.kv{display:flex;justify-content:space-between;gap:12px;font-size:17px;padding:9px 0;border-bottom:1px solid var(--line)}.kv:last-child{border:0}.kv span{color:var(--mut)}.kv b{text-align:right}
+/* overlay */
+#overlay{position:absolute;left:0;right:0;top:0;bottom:0;background:rgba(0,0,0,.82);display:none;align-items:center;justify-content:center;padding:12px;z-index:40}
+.dlg{width:100%;max-height:100%;overflow:auto;background:var(--s1);border:3px solid var(--line);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.dlg h2{font-size:26px;line-height:1.2}
+.dlg p,.dlg li{font-size:19px;line-height:1.4}.dlg ol{padding-left:24px}
+.dlg.red{border-color:var(--red)}.dlg.red h2{color:var(--red)}.dlg.yellow{border-color:var(--yellow)}.dlg.yellow h2{color:var(--yellow)}
+.check{display:flex;gap:12px;align-items:center;text-align:left;min-height:64px;padding:8px 12px;font-size:18px}
+.check i{width:32px;height:32px;border:3px solid var(--mut);border-radius:8px;flex:none;font-style:normal;text-align:center;line-height:26px;font-weight:900}
+.check.on i{background:var(--green);border-color:var(--green);color:#000}
+.holdbtn{position:relative;overflow:hidden}
+.holdbtn>b{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,255,255,.3)}
+.holdbtn>span{position:relative}
+#fire{height:150px;font-size:30px;font-weight:900;border:4px solid var(--red);background:#3a1012;width:100%}
+#fire.firing{background:var(--red);box-shadow:0 0 36px var(--red)}
+input,textarea{font:inherit;font-size:21px;background:#000;color:var(--tx);border:2px solid var(--line);border-radius:10px;padding:10px;width:100%;resize:none}
+input:focus,textarea:focus{border-color:var(--amber);outline:none}
+.kb{display:grid;grid-template-columns:repeat(8,1fr);gap:5px}
+.kb button{height:52px;font-size:19px;font-weight:700;padding:0}
+#toast{position:absolute;left:12px;right:12px;top:72px;background:#eef1f5;color:#10131a;border-radius:12px;padding:14px;font-size:18px;font-weight:700;display:none;z-index:45}
+#boot{position:absolute;left:0;right:0;top:0;bottom:0;background:var(--bg);z-index:58;display:none;flex-direction:column;align-items:center;gap:10px;padding:28px 24px 16px;overflow:auto}
+#boot>*{flex:none}
+#boot svg{width:112px;height:112px}
+#boot h1{font-size:44px;font-weight:900;letter-spacing:.5px}#boot h1 b{color:var(--amber)}
+#boot ul{list-style:none;width:100%;font-size:19px}
+#boot li{display:flex;justify-content:space-between;gap:10px;padding:7px 4px;border-bottom:1px solid var(--line)}
+#boot li b{color:var(--green);text-align:right}#boot li b.bad{color:var(--red)}
+#boot .act{margin-top:auto;gap:10px;width:100%;display:flex;flex-direction:column;gap:10px}
+/* side panel: not part of the device */
+#side{width:360px;max-width:100%;font-size:14px;line-height:1.5;color:#c3cad5}
+#side h3{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:#8d97a5;margin:16px 0 6px}
+#side .sim{display:flex;flex-wrap:wrap;gap:6px}
+#side .sim button{font-size:13px;padding:8px 10px;border-width:1px;border-radius:8px}
+#side ul,#side ol{padding-left:18px}
+</style>
+</head>
+<body>
+<div id="frameWrap">
+  <div id="device">
+    <header id="status">
+      <button id="pill" data-act="pill"></button>
+      <button id="owner" data-act="owner"></button>
+      <div class="ind" id="iUsb">USB<b>●</b></div>
+      <div class="ind">WIFI<b>●</b></div>
+      <div class="ind">CARD<b>●</b></div>
+      <div class="ind" id="iLid">LID<b>●</b></div>
+      <div class="ind" id="iFlow">WATER<b>●</b></div>
+    </header>
+    <div id="banner"></div>
+    <main id="screen"></main>
+    <div id="jobbar"></div>
+    <nav id="nav"></nav>
+    <div id="toast"></div>
+    <div id="overlay"></div>
+    <div id="boot"></div>
+  </div>
+</div>
+
+<aside id="side">
+  <b style="font-size:18px;color:#fff">OpenLaser display, 480×800 mockup</b>
+  <p>Everything is fake data; nothing talks to a machine. Jobs run 10× faster than real.</p>
+  <h3>Make something happen</h3>
+  <div class="sim">
+    <button data-sim="sd">Run job from card</button>
+    <button data-sim="usb">LightBurn job (USB)</button>
+    <button data-sim="hard">Hit limit switch</button>
+    <button data-sim="soft">Soft limit alarm</button>
+    <button data-sim="door">Open / close lid</button>
+    <button data-sim="water">Stop / start water</button>
+    <button data-sim="link">Lose link</button>
+    <button data-sim="home">Toggle homed</button>
+    <button data-sim="boot">Show boot screen</button>
+    <button data-sim="reset">Reset demo</button>
+  </div>
+  <h3>Why this screen looks like this</h3>
+  <ul id="why"></ul>
+  <h3>Safety rules in the mockup</h3>
+  <ul>
+    <li><b>STOP</b> holds motion at once, then asks before aborting.</li>
+    <li>PAUSE and STOP stay on screen whenever the machine runs; dialogs do not cover them.</li>
+    <li><b>Test pulse</b> is off until enabled in Settings → Safety, then needs arming and hold-to-fire.</li>
+    <li>The on-screen STOP does not replace a hardware stop switch.</li>
+  </ul>
+  <h3>Still open</h3>
+  <ol>
+    <li>What lid and flow switches are fitted, and how are they wired to the laser supply?</li>
+    <li>Can the controller switch your air assist (a relay)?</li>
+    <li>Do other people use the machine, so the test pulse needs a PIN?</li>
+  </ol>
+</aside>
+
+<script>
+"use strict";
+const BED={w:600,h:400};
+const WHY={
+ move:["Portrait: the panel's native orientation; state on top, Pause/Stop and tabs always at the bottom.","Jog keys are 146×88 px (about 17×10 mm on this 4.3\" panel). 48 px would be only 5.6 mm.","Work position is large, machine position small.","The centre key cancels a jog.","The monitor or PC icon shows who has control; press it to switch. The controller takes jog and file commands from one side at a time."],
+ files:["One tap opens the preview; nothing starts from the list.","Delete always asks.","Files are on the screen's own card, so previews open at once and sorting by date works."],
+ preview:["Colour is laser power; dashed grey is a move with the laser off.","The estimate is worked out on the screen from the file and the machine's speed settings.","Frame moves with the jog command, so the laser cannot fire.","Start asks first, with a short checklist that can be turned off in Settings → Safety."],
+ job:["Remaining time is the estimate corrected by progress and the feed override.","Speed and power are those of the part running now, with any override applied; the file's own value shows under them.","Overrides step by 10 %; 100 % resets.","Start copies the file to the controller, which runs it from its own card: the job no longer depends on the screen or the link.","A LightBurn job over USB gives no percentage, so none is shown."],
+ macros:["Label plus G-code, edited on the device.","Macros that would turn the laser on are refused, so the test-pulse guard cannot be bypassed."],
+ settings:["Alarm log in plain words.","Machine: bed size, home corner and speed units. mm/s by default.","The $ settings are read-only here in the first version.","Calibration is a placeholder."]};
+const FILES=[
+ {n:"coaster_set.gcode",kb:412,date:"2026-12-13",est:400,kind:"coaster",w:180,h:120},
+ {n:"box_panels_3mm.nc",kb:96,date:"2026-12-12",est:754,kind:"box",w:260,h:180},
+ {n:"photo_dog_254dpi.gcode",kb:5230,date:"2026-12-09",est:2910,kind:"photo",w:150,h:110},
+ {n:"nameplate_acrylic.gcode",kb:188,date:"2026-12-02",est:215,kind:"plate",w:120,h:45},
+ {n:"test_grid_power_speed.nc",kb:64,date:"2026-11-20",est:520,kind:"grid",w:160,h:160},
+ {n:"gear_wheel_6mm.gcode",kb:41,date:"2026-10-31",est:188,kind:"gear",w:100,h:100}];
+const DEFMAC=[
+ {n:"Corner FL",g:"$J=G53 X5 Y5 F6000",lock:false},{n:"Park rear",g:"$J=G53 X300 Y395 F6000",lock:false},
+ {n:"Air on",g:"M7",lock:false},{n:"Air off",g:"M9",lock:false},{n:"Focus spot",g:"$J=G53 X300 Y200 F6000",lock:false}];
+let S;
+function fresh(){return{screen:"move",state:"Idle",ctrl:"screen",homed:true,x:145,y:100,wx:120,wy:80,step:10,target:null,path:[],framing:false,
+ job:null,done:null,air:false,testOn:false,armed:0,power:5,sel:0,sort:"date",travel:true,fit:true,macros:DEFMAC.map(m=>({...m})),edit:false,ed:null,
+ tab:"status",unit:"mm/s",jogv:100,checklist:true,corner:"BR",pick:null,bed:null,water:true,copy:null,onCtrl:[],sw:null,alarm:0,door:false,lost:false,dlg:null,files:FILES.slice(),checks:[0,0,0],log:[["12 Dec 16:02","Soft limit","A move would have left the work area."],["9 Dec 11:47","Lid opened","Job held and resumed."]]};}
+S=fresh();
+
+const $=id=>document.getElementById(id);
+const fmt=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,"0");return h?`${h}:${String(m).padStart(2,"0")}:${x}`:`${m}:${x}`;};
+let toastT;function toast(t){const e=$("toast");e.textContent=t;e.style.display="block";clearTimeout(toastT);toastT=setTimeout(()=>e.style.display="none",2600);}
+const jobActive=()=>!!S.job;
+const barVisible=()=>jobActive()||S.framing||(S.state==="Jog"&&S.screen!=="move")||(S.state==="Hold");
+
+/* ---------- toolpaths ---------- */
+const cache={};
+function path(f){
+ if(cache[f.n])return cache[f.n];
+ const s=[],W=f.w,H=f.h;let cx=0,cy=0;
+ const mv=(x,y)=>{s.push({a:cx,b:cy,c:x,d:y,p:0});cx=x;cy=y;};
+ const ln=(x,y,p)=>{s.push({a:cx,b:cy,c:x,d:y,p});cx=x;cy=y;};
+ const poly=(pts,p)=>{mv(...pts[0]);pts.slice(1).forEach(q=>ln(q[0],q[1],p));};
+ const circ=(x,y,r,p,n=36)=>poly(Array.from({length:n+1},(_,i)=>[x+r*Math.cos(i/n*6.2832),y+r*Math.sin(i/n*6.2832)]),p);
+ const rect=(x,y,w,h,p)=>poly([[x,y],[x+w,y],[x+w,y+h],[x,y+h],[x,y]],p);
+ const raster=(x,y,w,h,step,pow)=>{let dir=1;for(let j=y;j<=y+h;j+=step){const xs=Array.from({length:13},(_,i)=>x+w*i/12);if(dir<0)xs.reverse();mv(xs[0],j);for(let i=1;i<13;i++){const p=pow((xs[i]+xs[i-1])/2,j);p?ln(xs[i],j,p):mv(xs[i],j);s[s.length-1].r=true;}dir=-dir;}};
+ if(f.kind==="coaster"){for(const [x,y] of [[45,60],[135,60]]){raster(x-18,y-18,36,36,2.2,(px,py)=>Math.hypot(px-x,py-y)<17?30:0);circ(x,y,28,45);circ(x,y,44,85);}}
+ else if(f.kind==="box"){rect(0,0,120,80,80);rect(140,0,120,80,80);rect(0,100,120,80,80);rect(140,100,120,80,80);for(const [x,y] of [[20,20],[160,20],[20,120],[160,120]]){rect(x,y,80,40,30);}}
+ else if(f.kind==="photo"){raster(0,0,W,H,2,(x,y)=>{const d=Math.hypot(x-75,y-58),e=Math.hypot(x-52,y-92),g=Math.hypot(x-100,y-92);if(d<9||Math.hypot(x-58,y-45)<8||Math.hypot(x-92,y-45)<8)return 85;if(d<42||e<20||g<20)return 45;return (x+y)%40<8?15:0;});}
+ else if(f.kind==="plate"){rect(0,0,W,H,90);raster(12,14,96,16,1.6,x=>Math.floor((x-12)/8)%3===2?0:35);circ(6,22.5,3,70,16);circ(114,22.5,3,70,16);}
+ else if(f.kind==="grid"){for(let i=0;i<5;i++)for(let j=0;j<5;j++)raster(i*33,j*33,26,26,3.4,()=>10+(i+j)*11);rect(0,0,W,H,60);}
+ else{poly(Array.from({length:97},(_,i)=>{const r=(Math.floor(i/3)%2)?50:41,a=i/96*6.2832;return[50+r*Math.cos(a),50+r*Math.sin(a)];}),90);circ(50,50,12,90);circ(50,50,26,35);}
+ mv(0,0);return cache[f.n]=s;
+}
+/* speed and power of the part being run, and of the next part that differs (sample values) */
+const setting=(f,q)=>({sp:q.r?300:q.p>=80?20:100,p:q.r&&f.kind==="photo"?85:Math.round(q.p)});
+function settings(f,prog){
+ const s=path(f);let i=Math.min(s.length-1,Math.floor(s.length*prog)),k=i;
+ while(k>0&&!s[k].p)k--;while(!s[k].p)k++;
+ const now=setting(f,s[k]);
+ for(let n=Math.max(i,k)+1;n<s.length;n++)if(s[n].p){const x=setting(f,s[n]);if(x.sp!==now.sp||x.p!==now.p)return[now,x];}
+ return[now,null];
+}
+const col=p=>p<50?mix([43,212,255],[255,210,63],p/50):mix([255,210,63],[255,68,56],(p-50)/50);
+const mix=(a,b,t)=>`rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*t)).join(",")})`;
+
+/* draw toolpath; o: {w,h css px, fit, travel, upto (0..1), head, thumb} */
+function draw(cv,f,o){
+ const dpr=2,W=o.w,H=o.h;if(cv.width!==W*dpr){cv.width=W*dpr;cv.height=H*dpr;}cv.style.height=H+"px";
+ const g=cv.getContext("2d");g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+ const pad=o.thumb?5:16;
+ const view=o.fit?{x:0,y:0,w:f.w,h:f.h}:{x:-S.wx,y:-S.wy,w:BED.w,h:BED.h};
+ const k=Math.min((W-pad*2)/view.w,(H-pad*2)/view.h),ox=(W-view.w*k)/2,oy=(H-view.h*k)/2;
+ const X=x=>ox+(x-view.x)*k,Y=y=>H-oy-(y-view.y)*k;
+ if(!o.fit){g.strokeStyle="#242b36";g.lineWidth=1;for(let x=0;x<=BED.w;x+=50){g.beginPath();g.moveTo(X(x-S.wx),Y(-S.wy));g.lineTo(X(x-S.wx),Y(BED.h-S.wy));g.stroke();}for(let y=0;y<=BED.h;y+=50){g.beginPath();g.moveTo(X(-S.wx),Y(y-S.wy));g.lineTo(X(BED.w-S.wx),Y(y-S.wy));g.stroke();}
+  g.strokeStyle="#66707f";g.strokeRect(X(-S.wx),Y(BED.h-S.wy),BED.w*k,BED.h*k);
+  const[hx,hy]=homeXY();g.fillStyle="#ffb020";g.fillRect(X(hx-S.wx)-5,Y(hy-S.wy)-5,10,10);g.font="bold 13px system-ui";g.fillText("home",X(hx-S.wx)+(hx?-42:8),Y(hy-S.wy)+(hy?15:-7));}
+ if(!o.thumb){g.strokeStyle="#5b6472";g.setLineDash([6,5]);g.strokeRect(X(0),Y(f.h),f.w*k,f.h*k);g.setLineDash([]);}
+ const s=path(f),n=o.upto==null?s.length:Math.floor(s.length*o.upto);
+ s.forEach((q,i)=>{
+  if(!q.p&&(!o.travel||o.thumb))return;
+  g.setLineDash(q.p?[]:[3,4]);g.strokeStyle=q.p?col(q.p):"#6d7685";g.lineWidth=q.p?(o.thumb?1:1.8):1;
+  g.globalAlpha=o.upto!=null&&i>=n?.25:1;g.beginPath();g.moveTo(X(q.a),Y(q.b));g.lineTo(X(q.c),Y(q.d));g.stroke();});
+ g.globalAlpha=1;g.setLineDash([]);
+ if(o.head){const hx=X(o.head[0]),hy=Y(o.head[1]);g.strokeStyle="#fff";g.lineWidth=2;g.beginPath();g.arc(hx,hy,7,0,6.3);g.moveTo(hx-14,hy);g.lineTo(hx+14,hy);g.moveTo(hx,hy-14);g.lineTo(hx,hy+14);g.stroke();}
+ if(!o.thumb){g.fillStyle="#fff";g.beginPath();g.arc(X(0),Y(0),4,0,6.3);g.fill();g.fillStyle="#a9b2bf";g.font="13px system-ui";g.fillText("origin",X(0)+7,Y(0)+13);}
+}
+
+/* ---------- screens ---------- */
+const V={};
+V.move=()=>{
+ const busy=jobActive();
+ let h=`<div class="card dro"><div><div class="v"><small>X</small><span id="wx"></span></div><div class="m" id="mx"></div></div><div><div class="v"><small>Y</small><span id="wy"></span></div><div class="m" id="my"></div></div></div>`;
+ if(busy)return h+`<div class="card"><h1>Jogging is off while a job runs</h1><p class="note">Pause and Stop are below. Progress and overrides are on the Job tab.</p></div><button class="mid" data-act="go" data-v="job">Open the job</button>`;
+ if(S.state==="Alarm")h+=`<button class="warnline" data-act="alarm">⚠ Alarm: motion is locked. Tap to see what to do.</button>`;
+ else if(!S.water)h+=`<div class="warnline">⚠ No water flow: the laser cannot fire.</div>`;
+ else if(!S.homed)h+=`<button class="warnline" data-act="home">⚠ Not homed: machine position unknown. Tap to home.</button>`;
+ else if(S.ctrl==="pc")h+=`<button class="warnline" data-act="owner">PC has control. Tap to take control for jogging.</button>`;
+ const dis=S.state==="Alarm"||S.state==="Door"?"disabled":"";
+ h+=`<div class="seg">${[0.1,1,10,100,"Hold"].map(v=>`<button class="${S.step===v?"on":""}" data-act="step" data-v="${v}">${v==="Hold"?"HOLD":v}</button>`).join("")}</div>`;
+ const J=(dx,dy,t,c="")=>`<button class="${c}" data-jog="${dx},${dy}" ${dis}>${t}</button>`;
+ h+=`<div class="pad ${S.state==="Alarm"||!S.homed||!S.water||S.ctrl==="pc"?"tight":""}">${J(-1,1,"↖","diag")}${J(0,1,"▲ Y+")}${J(1,1,"↗","diag")}${J(-1,0,"◀ X−")}<button class="halt" data-act="jogstop">■<br>STOP JOG</button>${J(1,0,"X+ ▶")}${J(-1,-1,"↙","diag")}${J(0,-1,"▼ Y−")}${J(1,-1,"↘","diag")}</div>`;
+ if(!barVisible()){
+  const lock=!S.testOn;
+  h+=`<div class="macros">
+  <button data-act="home" ${S.state==="Door"?"disabled":""}>⌂<br>Home</button>
+  <button data-act="centre" ${!S.homed||dis?"disabled":""}>✛<br>To centre</button>
+  <button data-act="setorigin" ${dis}>◎<br>Set origin</button>
+  <button data-act="goorigin" ${dis}>➜<br>Go origin</button>
+  <button data-act="frame" ${!S.homed||dis?"disabled":""}>▭<br>Frame</button>
+  <button class="tog ${S.air?"on":""}" data-act="air">≋<br>Air ${S.air?"ON":"off"}</button>
+  <button class="${S.state==="Alarm"?"hl":""}" data-act="unlock" ${S.state==="Alarm"?"":"disabled"}>🔓<br>Unlock</button>
+  <button data-act="test" style="border-color:${lock?"var(--line)":"var(--red)"};${lock?"color:var(--mut)":""}">${lock?"🔒":"⚡"}<br>Test pulse</button></div>`;
+ }
+ return h;
+};
+V.files=()=>{
+ const l=S.files.slice().sort((a,b)=>S.sort==="name"?a.n.localeCompare(b.n):S.sort==="size"?b.kb-a.kb:b.date.localeCompare(a.date));
+ return `<div class="seg">${[["date","Newest"],["name","Name"],["size","Size"]].map(([v,t])=>`<button class="${S.sort===v?"on":""}" data-act="sort" data-v="${v}">${t}</button>`).join("")}<button data-act="refresh">↻ Refresh</button></div>
+ <div class="lbl">Screen's SD card · ${l.length} files</div>
+ ${l.map(f=>{const i=FILES.indexOf(f);return`<div class="file"><button data-act="open" data-v="${i}"><canvas data-thumb="${i}"></canvas><span style="min-width:0"><div class="n">${f.n}</div><div class="s">${f.kb>999?(f.kb/1000).toFixed(1)+" MB":f.kb+" KB"} · ${f.date.slice(5)}</div><div class="s">about ${fmt(f.est)}${S.onCtrl.includes(i)?" · on controller":""}</div></span></button><button class="del" data-act="del" data-v="${i}">🗑<br>Delete</button></div>`;}).join("")||'<p class="note">No G-code files on the card.</p>'}
+ <div class="card"><div class="lbl">Jobs can also arrive from</div><div class="kv"><span>USB (LightBurn)</span><b style="color:var(--green)">PC connected</b></div><div class="kv"><span>WiFi (LightBurn, TCP)</span><b>192.168.1.57 : 23</b></div></div><div class="card"><div class="lbl">Add files to this card</div><p class="note">Save G-code from LightBurn to the card, or upload over WiFi at http://192.168.1.57 (proposed).</p></div>`;
+};
+V.preview=()=>{
+ const f=FILES[S.sel],fits=S.wx+f.w<=BED.w&&S.wy+f.h<=BED.h;
+ return `<div class="row"><button class="mid" style="flex:0 0 76px" data-act="go" data-v="files">◀</button><h1>${f.n}</h1></div>
+ <canvas id="pv"></canvas>
+ <div class="legend">power 0 %<i></i>100 % · dashed = laser off</div>
+ <div class="seg"><button class="${S.fit?"on":""}" data-act="fit" data-v="1">Fit job</button><button class="${S.fit?"":"on"}" data-act="fit" data-v="">Whole bed</button><button class="tog ${S.travel?"on":""}" data-act="travel">Show moves</button></div>
+ <div class="row"><div class="card tile"><span class="lbl">Estimated time</span><b>${fmt(f.est)}</b></div><div class="card tile"><span class="lbl">Size mm</span><b>${f.w}×${f.h}</b></div></div>
+ ${fits?"":'<div class="warnline">⚠ Job does not fit the bed from this origin. Move the origin.</div>'}${S.water?"":'<div class="warnline">⚠ No water flow. Start is blocked.</div>'}
+ <div class="row"><button class="mid" data-act="frame">▭ Frame (laser off)</button><button class="mid" data-act="setorigin">◎ Set origin here</button></div>
+ <button class="big go" data-act="start" ${fits&&S.water&&S.state==="Idle"&&!S.job?"":"disabled"}>▶ START</button>`;
+};
+V.job=()=>{
+ const j=S.job;
+ if(!j)return `<div class="card"><h1>No job running</h1>${S.done?`<p class="note">${S.done}</p>`:""}</div><button class="big" data-act="go" data-v="files">Choose a file</button>`;
+ const f=FILES[j.file],usb=j.src==="usb";
+ const ov=(t,k)=>`<div class="ov"><span class="lbl">${t}<br><span class="cur" style="color:var(--tx)">${j[k]} %</span></span><button data-act="ov" data-v="${k},-10">−10</button><button data-act="ov" data-v="${k},0">100 %</button><button data-act="ov" data-v="${k},10">+10</button></div>`;
+ return `<h1>${usb?"LightBurn job over USB":f.n}</h1>
+ ${usb?`<div class="row"><div class="card tile"><span class="lbl">Elapsed</span><b id="el"></b></div><div class="card tile"><span class="lbl">Progress</span><b style="font-size:19px;line-height:2">see LightBurn</b></div></div>`
+ :`<div class="row"><span class="pct" style="flex:0 0 150px" id="pct"></span><div class="bar"><i id="barfill"></i></div></div>
+ <div class="row"><div class="card tile"><span class="lbl">Elapsed</span><b id="el"></b></div><div class="card tile"><span class="lbl">Remaining (est.)</span><b id="rem" style="color:var(--amber)"></b></div></div>`}
+ ${usb?`<div class="card note">The screen does not receive the file, so there is no preview or progress. Speed and power come from the controller. Pause, Stop and overrides still work.</div>`:`<canvas id="live"></canvas>`}
+ <div class="card"><div class="row"><div class="tile"><span class="lbl">Speed now</span><b id="spd"></b><span class="set" id="spdset"></span></div><div class="tile"><span class="lbl">Power now</span><b id="pwr"></b><span class="set" id="pwrset"></span></div></div><div class="set" style="text-align:center;border-top:1px solid var(--line);padding-top:4px"><span id="nxt"></span><span id="pos"></span></div></div>
+ ${ov("Feed","feed")}${ov("Power","pow")}`;
+};
+V.macros=()=>{
+ return `<div class="row"><h1>Macros</h1><button class="mid tog ${S.edit?"on":""}" style="flex:0 0 150px" data-act="edit">${S.edit?"Done":"✎ Edit"}</button></div>
+ <p class="note">${S.edit?"Tap a macro to change it.":"Tap to run. Runs only when the machine is idle."}</p>
+ <div class="macros" style="grid-template-columns:1fr 1fr;grid-auto-rows:96px">
+ ${S.macros.map((m,i)=>`<button data-act="macro" data-v="${i}" ${!S.edit&&S.state!=="Idle"?"disabled":""}><span style="font-size:22px">${esc(m.n)}</span><br><span style="font-size:13px;color:var(--mut)">${esc(m.g.slice(0,26))}</span></button>`).join("")}
+ <button data-act="macro" data-v="new" style="border-style:dashed">＋ Add macro</button></div>`;
+};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+V.settings=()=>{
+ const kv=a=>`<div class="card">${a.map(([k,v])=>`<div class="kv"><span>${k}</span><b>${v}</b></div>`).join("")}</div>`;
+ let h=`<div class="seg three">${[["status","Status"],["machine","Machine"],["safety","Safety"],["alarms","Alarms"],["dollar","$"],["cal","Tune"]].map(([v,t])=>`<button class="${S.tab===v?"on":""}" data-act="tab" data-v="${v}">${t}</button>`).join("")}</div>`;
+ if(S.tab==="status")h+=kv([["USB","PC connected"],["WiFi network","workshop-2g"],["IP address","192.168.1.57"],["LightBurn TCP port","23"],["Controller link","UART, OK"]])+kv([["Controller","SKR 1.4 · grblHAL 1.1f"],["OpenLaser","0.3.0 (sample)"],["Screen firmware","0.1.0 (sample)"],["Card in screen","14.8 GB free"]]);
+ if(S.tab==="machine"){const b=S.bed||BED,changed=b.w!==BED.w||b.h!==BED.h;
+  const step=(t,v,act,key)=>`<div class="ov"><span class="lbl">${t}</span><button data-act="${act}" data-v="${key},-10">−10</button><b style="font-size:22px;text-align:center">${v}</b><button data-act="${act}" data-v="${key},10">+10</button></div>`;
+  h+=`<div class="lbl">Bed size</div>${step("Width X",b.w+" mm","bed","w")}${step("Height Y",b.h+" mm","bed","h")}
+  <button class="mid ${changed?"go":""}" data-act="bedsave" ${changed&&S.state==="Idle"&&!S.job?"":"disabled"}>Save to controller ($130 / $131)</button>
+  <div class="lbl">Home corner (seen from the front)</div><div class="seg three" style="grid-template-columns:1fr 1fr">${Object.entries(CORNERS).map(([v,t])=>`<button class="${S.corner===v?"on":""}" data-act="corner" data-v="${v}" ${S.state==="Idle"&&!S.job?"":"disabled"}>${t}</button>`).join("")}</div>
+  <div class="lbl">Speed units</div><div class="seg">${["mm/s","mm/min"].map(u=>`<button class="${S.unit===u?"on":""}" data-act="unit" data-v="${u}">${u}</button>`).join("")}</div>
+  ${step("Jog speed",spd(S.jogv),"jogv","v")}
+  <div class="lbl">Interlocks</div>`+kv([["Lid switch",S.door?"OPEN":"closed"],["Water flow",S.water?"flowing":"NO FLOW"]])+`<button class="mid" data-act="swtest">Test the switches</button>`;}
+ if(S.tab==="alarms")h+=S.log.map(([t,n,d])=>`<div class="card"><div class="lbl">${t}</div><h1>${n}</h1><p class="note">${d}</p></div>`).join("");
+ if(S.tab==="dollar")h+=kv([["$22 Homing","on"],["$32 Laser mode","on"],["$30 Max S (100 %)","1000"],["$31 Min S","0"],["$33 PWM frequency","20000 Hz"],["$110 X max rate","30000 mm/min"],["$111 Y max rate","18000 mm/min"],["$120 X accel","3000 mm/s²"],["$121 Y accel","2000 mm/s²"],["$130 X travel",BED.w+" mm"],["$131 Y travel",BED.h+" mm"]])+`<p class="note">Sample values, read only. Change them from LightBurn.</p>`;
+ if(S.tab==="safety")h+=`<div class="card"><h1>Start checklist: <span style="color:${S.checklist?"var(--green)":"var(--yellow)"}">${S.checklist?"ON":"off"}</span></h1><p class="note">Material, lid, water and exhaust ticks before a job starts. Turning it off does not turn off the lid or water interlocks.</p></div>
+  ${S.checklist?`<button class="mid holdbtn" data-hold="checkoff"><b></b><span>Hold 2 s to turn off</span></button>`:`<button class="mid go" data-act="checkon">Turn the checklist on</button>`}`;
+ if(S.tab==="safety")h+=`<div class="card"><h1>Test pulse: <span style="color:${S.testOn?"var(--red)":"var(--mut)"}">${S.testOn?"ENABLED":"disabled"}</span></h1><p class="note">A short laser pulse for mirror alignment. A CO2 beam is invisible: close the lid before firing.</p></div>
+  ${S.testOn?`<button class="mid" data-act="testoff">Disable test pulse</button>`:`<button class="big holdbtn" data-hold="teston"><b></b><span>Hold 2 s to enable</span></button>`}`+kv([["Power cap","10 %"],["Pulse","0.1 s, repeats while held"],["Longest hold","2 s"],["Auto-disarm","30 s"],["After a restart","disabled again"]]);
+ if(S.tab==="cal")h+=`<div class="card"><h1>Resonance self-test</h1><p class="note">Plug the accelerometer into the screen's high-speed USB port and mount it on the laser head. The head will shake along X, then Y, with the laser off.</p></div><div class="kv"><span>Sensor</span><b>not detected</b></div><button class="big" disabled>Start test (not built yet)</button>`;
+ return h;
+};
+
+/* ---------- dialogs ---------- */
+function D(){
+ const d=S.dlg;if(!d)return"";
+ const B=(t,act,c="",v="")=>`<button class="mid ${c}" data-act="${act}" data-v="${v}">${t}</button>`;
+ const box=(c,t,body,btns)=>`<div class="dlg ${c}"><h2>${t}</h2>${body}${btns}</div>`;
+ if(d==="alarm"){
+  if(S.alarm===3)return box("red","⚠ ALARM 3: water flow lost",`<p>The job was aborted and the laser is off. It cannot be resumed.</p><ol><li>Check the pump, water level and hoses.</li><li>Wait for flow, then unlock and home.</li></ol>`,`<button class="mid go" data-act="rehome" ${S.water?"":"disabled"}>Unlock and home</button>`+B("Not now","close"));
+  if(S.alarm===1)return box("red","⚠ ALARM 1: limit switch hit",`<p>The head touched an end switch. Motion stopped and the laser is off. <b>The position is no longer trusted.</b></p><ol><li>Check nothing is jammed or in the way.</li><li>Reset and home the machine.</li></ol>`,B("Reset and home","rehome","go")+B("Not now","close"));
+  return box("red","⚠ ALARM 2: outside the work area",`<p>A move would have gone past the bed limits. It was stopped and the position is kept.</p><ol><li>Unlock.</li><li>Check the job's origin and size, then frame it again.</li></ol>`,B("Unlock","unlock","go")+B("Not now","close"));
+ }
+ if(d==="door")return box("yellow",S.door?"Lid is open":"Lid closed",S.door?`<p>${S.job?"The job is held and the laser is off.":"Motion is held and the laser is off."}</p><p>Close the lid to continue.</p>`:`<p>Check the work has not moved, then resume.</p>`,B("▶ Resume","resume",S.door?"":"go")+(S.job?B("Abort job…","askstop"):""));
+ if(d==="link")return box("red","No reply from the controller",`<p>The screen has lost its link. <b>A running job keeps running on the controller.</b> Pause and Stop on this screen will not work.</p><p><b>Use the machine's stop switch</b> if anything is wrong.</p>`,B("Try again","relink","go"));
+ if(d==="stop")return box("yellow","Held. Abort the job?",`<p>Motion is stopped and the laser is off. Aborting cannot be undone.</p>`,B("▶ Resume the job","resume","go")+B("Keep paused","close")+`<div style="height:24px"></div>`+`<button class="mid stop" style="width:60%" data-act="abort">Abort job</button>`);
+ if(d==="start"){const f=FILES[S.sel];const c=["Material is in place and focused","Lid closed, water flowing","Exhaust on, someone stays with the machine"];
+  return box("","Start "+f.n+"?",`<p>About ${fmt(f.est)} · ${f.w}×${f.h} mm from the work origin.</p><p class="note">${S.onCtrl.includes(S.sel)?"Already on the controller.":"First copies to the controller: about "+fmt(f.kb/11)+"."}</p>`+(S.checklist?c.map((t,i)=>`<button class="check ${S.checks[i]?"on":""}" data-act="check" data-v="${i}"><i>${S.checks[i]?"✓":""}</i>${t}</button>`).join(""):'<p class="note">Start checklist is off (Settings → Safety).</p>'),`<button class="big go" data-act="run" ${!S.checklist||S.checks.every(x=>x)?"":"disabled"}>▶ Start now</button>`+B("Cancel","close"));}
+ if(d==="copy"){const c=S.copy,f=FILES[c.i];return box("","Sending to the controller",`<p><b>${f.n}</b></p><div class="bar"><i id="cpbar" style="width:${c.p*100}%"></i></div><p id="cpleft"></p><p class="note">The job starts when the copy is complete. It then runs from the controller's card.</p>`,B("Cancel","copycancel"));}
+ if(d==="corner")return box("yellow","Home to the "+CORNERS[S.pick].toLowerCase()+" corner?",`<p>Choose the corner where your limit switches are. The wrong choice drives the head into the frame when homing.</p><p>Set the same origin corner in LightBurn.</p>`,B("Save and home later","cornersave","go")+B("Cancel","close"));
+ if(d==="swtest"){const w=S.sw,row=(t,now,done,how)=>`<div class="card"><div class="kv"><span>${t}: ${now}</span><b style="color:${done?"var(--green)":"var(--mut)"}">${done?"✓ works":"not tested"}</b></div><p class="note">${how}</p></div>`;
+  return box("","Test the switches",row("Lid",S.door?"open":"closed",w.lid,"Open the lid, then close it.")+row("Water",S.water?"flowing":"no flow",w.water,"Stop the pump, then start it again."),`<p class="note">In this demo, use the buttons beside the screen.</p>`+B("Done","close"));}
+ if(d==="del")return box("red","Delete file?",`<p><b>${FILES[S.sel].n}</b> will be removed from the screen's card, and its copy from the controller.</p>`,B("Keep it","close")+B("Delete","delyes","stop"));
+ if(d==="control")return box("","Take control from the PC?",`<p>While the screen has control, the controller ignores LightBurn over USB.</p>`,B("Take control","take","go")+B("Leave it with the PC","close"));
+ if(d==="arm"){const c=["Lid is closed","Something safe to burn is under the beam","No one is near the beam path"];
+  return box("red","Arm the test pulse?",c.map((t,i)=>`<button class="check ${S.checks[i]?"on":""}" data-act="check" data-v="${i}"><i>${S.checks[i]?"✓":""}</i>${t}</button>`).join(""),`<button class="mid stop" data-act="armyes" ${S.checks.every(x=>x)?"":"disabled"}>Arm laser</button>`+B("Cancel","close"));}
+ if(d==="fire")return box("red","⚡ Laser armed",`<div class="lbl">Power</div><div class="seg">${[2,5,10].map(p=>`<button class="${S.power===p?"on":""}" data-act="power" data-v="${p}">${p} %</button>`).join("")}</div><button id="fire">HOLD TO FIRE<br><span style="font-size:17px">short pulses, 2 s at most</span></button><p class="note">Disarms by itself in <b id="armleft">${Math.ceil(S.armed)}</b> s.</p>`,B("Disarm","disarm"));
+ if(d==="editor"){const e=S.ed;const keys="1234567890GMXYZFSPJHIR$=.-".split("");
+  return box("",e.i==="new"?"New macro":"Edit macro",`<label class="lbl">Button label<input id="eName" maxlength="14" value="${esc(e.n)}"></label><label class="lbl">G-code (one command per line)<textarea id="eCode" rows="3">${esc(e.g)}</textarea></label>
+  <div class="kb">${keys.map(k=>`<button data-key="${k}">${k}</button>`).join("")}<button data-key=" " style="grid-column:span 2">space</button><button data-key="\n" style="grid-column:span 2">new line</button><button data-key="BS" style="grid-column:span 2">⌫</button></div>`,
+  `<div class="row">${B("Cancel","close")}${e.i==="new"?"":B("Delete","mdel")}${B("Save","msave","go")}</div>`);}
+ return"";
+}
+
+/* ---------- render ---------- */
+const ICON={screen:'<svg viewBox="0 0 32 32"><rect x="3" y="5" width="26" height="18" rx="2"/><path d="M16 23v4M10 27h12"/></svg>',
+ pc:'<svg viewBox="0 0 32 32"><rect x="2" y="4" width="17" height="14" rx="2"/><path d="M10.5 18v4M6 23h9"/><rect x="22" y="4" width="8" height="23" rx="2"/><path d="M25 9h2M25 13h2"/></svg>'};
+function render(){
+ const sc=$("screen"),top=sc.scrollTop,same=sc.dataset.s===S.screen;
+ sc.innerHTML=V[S.screen]();sc.dataset.s=S.screen;sc.scrollTop=same?top:0;
+ const p=$("pill");p.className=S.lost?"Lost":S.state;p.textContent=S.lost?"NO LINK":S.state.toUpperCase();
+ const ob=$("owner"),mine=S.ctrl==="screen",tip=mine?"This screen has control. Press to give it to the PC.":"The PC has control. Press to take it back.";
+ ob.innerHTML=mine?ICON.screen:ICON.pc;ob.className=mine?"":"pc";ob.title=tip;ob.setAttribute("aria-label",tip);
+ $("iLid").className=S.door?"ind bad":"ind";$("iFlow").className=S.water?"ind":"ind bad";
+ const b=$("banner");b.style.display=S.armed>0?"block":"none";b.textContent="⚡ LASER ARMED ⚡";$("device").classList.toggle("armed",S.armed>0);
+ const jb=$("jobbar"),vis=barVisible();jb.style.display=vis?"flex":"none";
+ if(vis){const held=S.state==="Hold"||S.state==="Door";jb.innerHTML=(S.state==="Jog"||S.framing?"":held?`<button class="go" data-act="resume" ${S.door?"disabled":""}>▶ RESUME</button>`:`<button class="pause" data-act="pause">❚❚ PAUSE</button>`)+`<button class="stop" data-act="stop">■ STOP</button>`;}
+ const tabs=[["move","✥","Move"],["files","☰","Files"],["job","◔","Job"],["macros","★","Macros"],["settings","⚙","Settings"]];
+ $("nav").innerHTML=tabs.map(([v,i,t])=>`<button class="${S.screen===v||(v==="files"&&S.screen==="preview")?"on":""}" data-act="go" data-v="${v}"><i>${i}</i>${t}</button>`).join("");
+ const o=$("overlay");o.style.display=S.dlg?"flex":"none";o.style.bottom=vis&&!S.lost?"168px":"0";o.innerHTML=D();
+ $("why").innerHTML=WHY[S.screen].map(t=>`<li>${t}</li>`).join("");
+ document.querySelectorAll("[data-thumb]").forEach(c=>{const f=FILES[c.dataset.thumb];draw(c,f,{w:66,h:66,fit:true,thumb:true});c.style.width="66px";});
+ if(S.screen==="preview")draw($("pv"),FILES[S.sel],{w:456,h:S.water?212:160,fit:S.fit,travel:S.travel});
+ live();
+}
+const spd=v=>S.unit==="mm/s"?`${Math.round(v)} mm/s`:`${Math.round(v*60)} mm/min`;
+const CORNERS={BL:"Back left",BR:"Back right",FL:"Front left",FR:"Front right"};
+const homeXY=()=>[S.corner[1]==="R"?BED.w:0,S.corner[0]==="B"?BED.h:0];
+function set(id,t){const e=$(id);if(e&&e.textContent!==t)e.textContent=t;}
+function live(){
+ set("wx",(S.x-S.wx).toFixed(1));set("wy",(S.y-S.wy).toFixed(1));
+ set("mx",S.homed?"machine "+S.x.toFixed(1):"machine ?");set("my",S.homed?"machine "+S.y.toFixed(1):"machine ?");
+ set("armleft",String(Math.ceil(S.armed)));
+ const j=S.job;if(!j)return;
+ const[now,next]=settings(FILES[j.file],j.p),pw=v=>Math.min(100,Math.round(v*j.pow/100))+" %";
+ set("spd",spd(now.sp*j.feed/100));set("pwr",pw(now.p));
+ set("spdset",j.feed===100?"as programmed":"file says "+spd(now.sp));set("pwrset",j.pow===100?"as programmed":"file says "+now.p+" %");
+ set("nxt",next?`Next: ${spd(next.sp*j.feed/100)}, ${pw(next.p)}  ·  `:"Last setting  ·  ");
+ set("pos",`X ${(S.x-S.wx).toFixed(1)}  Y ${(S.y-S.wy).toFixed(1)}`);
+ set("el",fmt(j.el));
+ if(j.src!=="usb"){const f=FILES[j.file];set("pct",(j.p*100).toFixed(0)+" %");set("rem",fmt(f.est*(1-j.p)*100/j.feed));const b=$("barfill");if(b)b.style.width=j.p*100+"%";
+  if($("live"))draw($("live"),f,{w:456,h:104,fit:true,travel:false,upto:j.p,head:[S.x-S.wx,S.y-S.wy]});}
+}
+
+/* ---------- machine ---------- */
+function needControl(then){
+ if(S.ctrl==="screen")return then();
+ if(S.state!=="Idle"&&S.state!=="Alarm"){toast("Refused: the controller is busy.");return;}
+ S.pending=then;S.dlg="control";render();
+}
+function canMove(){if(S.lost){toast("No link to the controller.");return false;}if(S.job){toast("Not while a job is running.");return false;}if(S.state==="Alarm"){S.dlg="alarm";render();return false;}if(S.state==="Door"){S.dlg="door";render();return false;}return true;}
+function moveTo(pts,framing){S.path=pts.slice();S.target=S.path.shift();S.framing=!!framing;S.state="Jog";render();}
+function disarm(msg){if(S.armed<=0&&S.dlg!=="fire"&&S.dlg!=="arm")return;S.armed=0;stopFire();if(S.dlg==="fire"||S.dlg==="arm")S.dlg=null;if(msg)toast(msg);}
+function abort(){const j=S.job;S.done=j?(j.src==="usb"?"LightBurn job stopped from the screen. Position kept.":`${FILES[j.file].n} stopped at ${(j.p*100).toFixed(0)} %. Position kept.`):"";S.job=null;S.state=S.door?"Door":"Idle";S.dlg=S.door?"door":null;S.target=null;S.framing=false;render();}
+function startJob(src,i){S.done=null;S.job={src,file:i,p:0,el:0,feed:100,pow:100};S.state="Run";S.ctrl=src==="usb"?"pc":"screen";S.screen="job";S.dlg=null;S.target=null;S.framing=false;render();}
+
+const A={
+ go:v=>{S.screen=v;S.edit=false;disarm();render();},
+ pill:()=>{if(S.lost)S.dlg="link";else if(S.state==="Alarm")S.dlg="alarm";else if(S.state==="Door")S.dlg="door";else if(S.job)S.screen="job";render();},
+ owner:()=>{if(S.ctrl==="screen"){if(S.job){toast("Control stays with the screen until the job ends.");return;}S.ctrl="pc";const was=S.armed>0;disarm();render();toast(was?"Laser disarmed. The PC has control.":"The PC has control.");}else needControl(()=>{});},
+ take:()=>{S.ctrl="screen";S.dlg=null;render();toast("This screen has control.");const p=S.pending;S.pending=null;if(p)p();},
+ close:()=>{if(S.dlg==="arm")S.armed=0;S.dlg=null;S.pending=null;render();},
+ step:v=>{S.step=v==="Hold"?v:+v;render();},
+ jogstop:()=>{if(S.state==="Jog"){S.target=null;S.path=[];S.state="Idle";S.framing=false;render();}},
+ home:()=>{if(S.job){toast("Not while a job is running.");return;}if(S.door){S.dlg="door";render();return;}needControl(()=>{S.alarm=0;S.homed=false;moveTo([homeXY()]);S.homing=true;toast("Homing…");});},
+ centre:()=>{if(canMove())needControl(()=>moveTo([[BED.w/2,BED.h/2]]));},
+ goorigin:()=>{if(canMove())needControl(()=>moveTo([[S.wx,S.wy]]));},
+ setorigin:()=>{if(canMove())needControl(()=>{S.wx=S.x;S.wy=S.y;render();toast(`Work origin set here (machine ${S.x.toFixed(0)}, ${S.y.toFixed(0)}).`);});},
+ frame:()=>{if(!canMove())return;if(!S.homed){toast("Home the machine first.");return;}
+  const f=FILES[S.sel],x=S.wx,y=S.wy;if(x+f.w>BED.w||y+f.h>BED.h){toast("The job does not fit from this origin.");return;}
+  needControl(()=>{moveTo([[x,y],[x+f.w,y],[x+f.w,y+f.h],[x,y+f.h],[x,y]],true);toast("Framing "+f.n+" with the laser off");});},
+ air:()=>{needControl(()=>{S.air=!S.air;render();});},
+ unlock:()=>{S.alarm=0;S.state="Idle";S.dlg=null;render();toast("Unlocked. Check the position before running a job.");},
+ rehome:()=>{S.alarm=0;S.state="Idle";S.dlg=null;A.home();},
+ alarm:()=>{S.dlg="alarm";render();},
+ test:()=>{if(!S.testOn){S.screen="settings";S.tab="safety";render();toast("Test pulse is disabled. Enable it here first.");return;}
+  if(!S.water){toast("No water flow: the laser cannot fire.");return;}if(!canMove())return;if(S.state!=="Idle"){toast("Only when the machine is idle.");return;}needControl(()=>{S.checks=[0,0,0];S.dlg="arm";render();});},
+ check:v=>{S.checks[v]^=1;render();},
+ armyes:()=>{S.armed=30;S.dlg="fire";render();},
+ power:v=>{S.power=+v;S.armed=30;render();},
+ disarm:()=>{disarm("Laser disarmed.");render();},
+ bootSkip:()=>endBoot(),
+ bootHome:()=>{endBoot();A.home();},
+ checkon:()=>{S.checklist=true;render();},
+ testoff:()=>{S.testOn=false;disarm();render();},
+ sort:v=>{S.sort=v;render();},refresh:()=>toast("File list reloaded."),
+ open:v=>{S.sel=+v;S.screen="preview";render();},
+ del:v=>{S.sel=+v;S.dlg="del";render();},
+ delyes:()=>{S.files=S.files.filter(f=>f!==FILES[S.sel]);S.dlg=null;render();toast("File deleted.");},
+ fit:v=>{S.fit=!!v;render();},travel:()=>{S.travel=!S.travel;render();},
+ start:()=>{if(!S.water){toast("No water flow.");return;}if(canMove())needControl(()=>{S.checks=[0,0,0];S.dlg="start";render();});},
+ run:()=>{if(S.onCtrl.includes(S.sel))return startJob("sd",S.sel);S.copy={i:S.sel,p:0};S.dlg="copy";render();},
+ copycancel:()=>{S.copy=null;S.dlg=null;render();toast("Copy cancelled. Nothing was started.");},
+ bed:v=>{const[k,d]=v.split(",");S.bed=S.bed||{...BED};S.bed[k]=Math.min(2000,Math.max(100,S.bed[k]+ +d));render();},
+ bedsave:()=>needControl(()=>{Object.assign(BED,S.bed);S.bed=null;render();toast(`Saved: bed ${BED.w} × ${BED.h} mm.`);}),
+ unit:v=>{S.unit=v;render();},
+ jogv:v=>{S.jogv=Math.min(500,Math.max(10,S.jogv+ +v.split(",")[1]));render();},
+ corner:v=>{if(v!==S.corner){S.pick=v;S.dlg="corner";render();}},
+ cornersave:()=>{S.dlg=null;needControl(()=>{S.corner=S.pick;S.homed=false;render();toast("Saved. Home the machine before using it.");});},
+ swtest:()=>{S.sw={lid:false,water:false,lidSeen:false,waterSeen:false};S.dlg="swtest";render();},
+ pause:()=>{if(S.state==="Run"){S.state="Hold";render();}},
+ resume:()=>{if(S.door){toast("Close the lid first.");return;}S.dlg=null;S.state=S.job?"Run":"Idle";render();},
+ stop:()=>{if(S.state==="Jog"){A.jogstop();return;}if(S.state==="Run")S.state="Hold";if(S.job){S.dlg="stop";}render();},
+ askstop:()=>{S.dlg="stop";render();},
+ abort:()=>abort(),
+ ov:v=>{const[k,d]=v.split(",");S.job[k]=+d===0?100:Math.min(200,Math.max(10,S.job[k]+ +d));render();},
+ edit:()=>{S.edit=!S.edit;render();},
+ macro:v=>{if(S.edit||v==="new"){const m=v==="new"?{n:"",g:""}:S.macros[v];S.ed={i:v,n:m.n,g:m.g};S.dlg="editor";render();return;}
+  if(!canMove())return;needControl(()=>{const m=S.macros[v];if(/M7/i.test(m.g))S.air=true;if(/M9/i.test(m.g))S.air=false;const t=m.g.match(/G53\s*X([\d.]+)\s*Y([\d.]+)/i);if(t)moveTo([[Math.min(BED.w,+t[1]),Math.min(BED.h,+t[2])]]);toast("Sent: "+m.g.split("\n")[0]);});},
+ msave:()=>{const n=$("eName").value.trim(),g=$("eCode").value.trim();if(!n||!g){toast("Give a label and at least one command.");return;}
+  if(/(^|[^A-Z])M0*[34](?!\d)/i.test(g)){toast("Not saved: macros may not turn the laser on (M3 / M4).");return;}
+  const m={n,g};if(S.ed.i==="new")S.macros.push(m);else S.macros[S.ed.i]=m;S.dlg=null;render();},
+ mdel:()=>{S.macros.splice(+S.ed.i,1);S.dlg=null;render();},
+ tab:v=>{S.tab=v;render();},
+ relink:()=>{S.lost=false;S.dlg=null;render();toast("Link restored.");}
+};
+const HOLD={checkoff:()=>{S.checklist=false;render();toast("Start checklist is off.");},teston:()=>{S.testOn=true;render();toast("Test pulse enabled until restart.");}};
+
+/* ---------- boot ---------- */
+let bootT=null;
+const LOGO='<svg viewBox="0 0 120 120" fill="none" stroke-linecap="round"><circle cx="60" cy="60" r="54" stroke="#39414e" stroke-width="4"/><path d="M60 14v30" stroke="#f3f5f8" stroke-width="10"/><path d="M60 46v26" stroke="#ffb020" stroke-width="5"/><g stroke="#ffb020" stroke-width="4"><path d="M60 78l-22 16M60 78l22 16M60 78H30M60 78h30M60 78l-10 24M60 78l10 24"/></g><circle cx="60" cy="78" r="8" fill="#fff"/></svg>';
+function endBoot(){clearInterval(bootT);$("boot").style.display="none";}
+/* never moves the machine by itself; a running job keeps PAUSE and STOP reachable */
+function boot(){
+ release();disarm();const busy=!!S.job;S.testOn=false;S.dlg=null;S.screen=busy?"job":"move";if(!busy&&S.state==="Idle")S.homed=false;render();
+ const rows=[["Controller link","OK"],["Controller",busy?"job running":S.state],["Machine settings",`bed ${BED.w} × ${BED.h} mm`],["Screen's card",S.files.length+" files"],["Lid",S.door?"OPEN":"closed",S.door],["Water flow",S.water?"flowing":"NO FLOW",!S.water],["Test pulse","disabled"]];
+ const b=$("boot");let n=0;clearInterval(bootT);b.style.display="flex";b.style.bottom=busy?"168px":"0";if(busy)b.style.paddingTop="24px";else b.style.paddingTop="";
+ const draw=()=>{const done=n>=rows.length,ask=done&&!busy&&!S.homed&&S.state==="Idle";
+  b.innerHTML=(busy?"":LOGO)+`<h1>Open<b>Laser</b></h1><div class="note">screen 0.1.0 (sample)</div><ul>${rows.slice(0,n).map(([k,v,bad])=>`<li><span>${k}</span><b class="${bad?"bad":""}">${v}</b></li>`).join("")}</ul>
+  <div class="act">${ask?`<p class="note">The machine is not homed. Clear the bed before homing.</p><button class="big go" data-act="bootHome">⌂ Home now</button><button class="mid" data-act="bootSkip">Skip</button>`:`<button class="mid" data-act="bootSkip">${busy?"Open the job":"Skip"}</button>`}</div>`;
+  if(done){clearInterval(bootT);if(!ask)bootT=setTimeout(endBoot,900);}};
+ draw();bootT=setInterval(()=>{n++;draw();},busy?120:420);
+}
+
+/* ---------- input ---------- */
+let fireT=null,fireSince=0,holdT=null,jogHeld=false;
+function stopFire(){clearTimeout(fireT);fireT=null;const b=$("fire");if(b)b.classList.remove("firing");}
+function release(){
+ stopFire();
+ if(holdT){clearTimeout(holdT.t);holdT.bar.style.transition="none";holdT.bar.style.width="0";holdT=null;}
+ if(jogHeld){jogHeld=false;A.jogstop();}
+}
+$("device").addEventListener("pointerdown",e=>{
+ const t=e.target.closest("button");if(!t||t.disabled)return;
+ if(t.id==="fire"){fireSince=Date.now();t.classList.add("firing");S.armed=30;fireT=setTimeout(()=>{stopFire();toast("2 s limit reached. Release and hold again.");},2000);return;}
+ if(t.dataset.hold){const bar=t.querySelector("b");bar.style.transition="width 2s linear";requestAnimationFrame(()=>bar.style.width="100%");
+  holdT={bar,t:setTimeout(()=>{holdT=null;HOLD[t.dataset.hold]();},2000)};return;}
+ if(t.dataset.jog){if(!canMove())return;if(S.ctrl!=="screen"){needControl(()=>{});return;}const[dx,dy]=t.dataset.jog.split(",").map(Number);
+  needControl(()=>{const d=S.step==="Hold"?1000:S.step,cl=(v,m)=>Math.min(m,Math.max(0,v));let x=S.x+dx*d,y=S.y+dy*d;
+   if(S.step!=="Hold"&&S.homed&&(x<0||y<0||x>BED.w||y>BED.h)){toast("That jog would leave the work area.");return;}
+   if(S.homed){x=cl(x,BED.w);y=cl(y,BED.h);}
+   S.path=[];S.target=[x,y];S.state="Jog";jogHeld=S.step==="Hold";$("pill").className="Jog";$("pill").textContent="JOG";});
+  return;}
+});
+["pointerup","pointercancel","blur"].forEach(ev=>window.addEventListener(ev,release));
+$("device").addEventListener("pointerout",e=>{const t=e.target.closest("button");if(t&&(t.id==="fire"||t.dataset.hold||t.dataset.jog)&&!t.contains(e.relatedTarget))release();});
+$("device").addEventListener("contextmenu",e=>e.preventDefault());
+$("device").addEventListener("click",e=>{
+ const t=e.target.closest("button");if(!t||t.disabled)return;
+ if(t.dataset.key!=null){const i=document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName)?document.activeElement:$("eCode");const k=t.dataset.key,a=i.selectionStart,b=i.selectionEnd;
+  if(k==="BS")i.setRangeText("",a===b?Math.max(0,a-1):a,b,"end");else i.setRangeText(k,a,b,"end");return;}
+ if(t.dataset.act)A[t.dataset.act](t.dataset.v);
+});
+/* keep the text field focused while using the on-screen keys */
+$("device").addEventListener("mousedown",e=>{if(e.target.closest("[data-key]"))e.preventDefault();});
+
+/* ---------- demo events (side panel) ---------- */
+function alarm(n){disarm();S.copy=null;S.alarm=n;S.state="Alarm";if(n===1)S.homed=false;S.job=null;S.target=null;S.path=[];S.framing=false;S.dlg="alarm";S.log.unshift(["just now",["","Limit switch hit","Soft limit","Water flow lost"][n],["","An end switch was touched. Home again.","A move would have left the work area.","Job aborted, laser off."][n]]);if(n===3)S.homed=false;render();}
+document.querySelector("#side .sim").addEventListener("click",e=>{
+ const k=e.target.dataset.sim;if(!k)return;release();
+ if((k==="sd"||k==="usb")&&(S.state!=="Idle"||S.job)){toast("Machine is not idle. Reset the demo first.");return;}
+ if(k==="sd"){disarm();startJob("sd",S.sel);}
+ if(k==="usb"){disarm();startJob("usb",S.sel);}
+ if(k==="hard")alarm(1);
+ if(k==="soft")alarm(2);
+ if((k==="door"||k==="water")&&S.dlg==="swtest"){const key=k==="door"?"lid":"water";if(k==="door")S.door=!S.door;else S.water=!S.water;const bad=k==="door"?S.door:!S.water;if(bad)S.sw[key+"Seen"]=true;else if(S.sw[key+"Seen"])S.sw[key]=true;render();return;}
+ if(k==="water"){S.water=!S.water;if(!S.water){disarm("Disarmed: no water flow.");S.copy=null;if(S.dlg==="copy"||S.dlg==="start")S.dlg=null;if(S.job||S.state==="Jog"){alarm(3);return;}}render();return;}
+ if(k==="door"){S.copy=null;S.door=!S.door;if(S.door){disarm();S.state="Door";S.target=null;S.path=[];S.framing=false;}S.dlg="door";render();}
+ if(k==="link"){disarm();S.copy=null;S.lost=true;S.dlg="link";render();}
+ if(k==="home"){S.homed=!S.homed;render();}
+ if(k==="boot")boot();
+ if(k==="reset"){endBoot();S=fresh();render();}
+});
+
+/* ---------- clock ---------- */
+setInterval(()=>{
+ const dt=0.1;let redraw=false;
+ if(S.lost)return;
+ if(S.state==="Jog"&&S.target){
+  const sp=S.jogv,dx=S.target[0]-S.x,dy=S.target[1]-S.y,d=Math.hypot(dx,dy),m=sp*dt;
+  if(d<=m){S.x=S.target[0];S.y=S.target[1];S.target=S.path.shift()||null;
+   if(!S.target){S.state="Idle";S.framing=false;jogHeld=false;if(S.homing){S.homing=false;S.homed=true;toast("Homed.");}redraw=true;}}
+  else{S.x+=dx/d*m;S.y+=dy/d*m;}
+ }
+ if(S.job&&S.state==="Run"){
+  const j=S.job,f=FILES[j.file],sim=10;j.el+=dt*sim;j.p=Math.min(1,j.p+dt*sim*j.feed/100/f.est);
+  const s=path(f),q=s[Math.min(s.length-1,Math.floor(s.length*j.p))];S.x=Math.min(BED.w,S.wx+q.c);S.y=Math.min(BED.h,S.wy+q.d);
+  if(j.p>=1){S.done=(j.src==="usb"?"LightBurn job":f.n)+" finished in "+fmt(j.el)+".";S.job=null;S.state="Idle";S.dlg=null;redraw=true;toast("Job finished.");}
+ }
+ if(S.copy){const c=S.copy,f=FILES[c.i],total=f.kb/11;c.p=Math.min(1,c.p+dt*10/total);const b=$("cpbar");if(b)b.style.width=c.p*100+"%";set("cpleft",`${Math.round(c.p*100)} % · about ${fmt(total*(1-c.p))} left`);
+  if(c.p>=1){S.copy=null;S.onCtrl.push(c.i);startJob("sd",c.i);}}
+ if(S.armed>0){S.armed-=dt;if(S.armed<=0){disarm("Disarmed after 30 s without use.");redraw=true;}}
+ if(redraw)render();else live();
+},100);
+
+function fit(){
+ const narrow=innerWidth<880,k=Math.max(.4,Math.min(1,(innerWidth-32)/480,narrow?1:(innerHeight-32)/800));
+ $("device").style.transform=`scale(${k})`;const w=$("frameWrap");w.style.width=480*k+"px";w.style.height=800*k+"px";
+}
+addEventListener("resize",fit);fit();render();boot();
+</script>
+</body>
+</html>

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="claude:search" content="OpenLaser wiring diagram mockup: SKR 1.4, TMC2209, touch screen, laser interface board, laser PSU, interlocks">
+<title>OpenLaser wiring diagram mockup</title>
+<style>
+:root{--bg:#0f1217;--card:#181d25;--line:#2c3440;--txt:#e8ecf2;--dim:#98a3b3;--amber:#ffb020;--green:#34c76b;--red:#ff5d5d;--blue:#5aa9ff;--vio:#b58cff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,Segoe UI,Roboto,sans-serif;padding:20px;max-width:1240px;margin:auto}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px;color:var(--amber)}
+p,li{color:var(--dim)}p b,li b{color:var(--txt)}
+.warn{background:#2a1a1a;border:1px solid #6b2b2b;border-radius:10px;padding:10px 14px;color:#ffb4b4;margin:12px 0}
+.warn b{color:#ff8080}
+svg{width:100%;height:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;display:block}
+svg text{fill:var(--txt);font:13px system-ui,Segoe UI,sans-serif}
+svg .d{fill:var(--dim);font-size:11.5px}svg .t{font-weight:700;font-size:14px}svg .a{fill:var(--amber)}
+.box{fill:#10151c;stroke:#46505f;stroke-width:1.5}
+.ours{stroke:var(--amber);stroke-width:2}.opt{stroke-dasharray:6 4}
+.w{fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;cursor:pointer}
+.w:hover,.w.on{stroke-width:6;filter:brightness(1.4)}
+.pwr{stroke:#ff6b6b}.mot{stroke:#8f9bb0}.sig{stroke:var(--blue)}.uart{stroke:var(--green)}.las{stroke:var(--amber)}.ilk{stroke:var(--vio);stroke-dasharray:7 4}.usb{stroke:#d7dde8}.mains{stroke:#ff9a3d}
+.dot{fill:#e8ecf2}
+.key{display:flex;flex-wrap:wrap;gap:14px;margin:10px 0;color:var(--dim);font-size:13px}
+.key i{display:inline-block;width:26px;height:0;border-top:4px solid;vertical-align:middle;margin-right:6px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--dim);font-weight:600}
+tr[data-w]{cursor:pointer}tr[data-w]:hover,tr.on{background:#1d2430}
+.ok{color:var(--green);font-weight:700}.tbc{color:var(--amber);font-weight:700}.new{color:var(--vio);font-weight:700}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<h1>OpenLaser wiring diagram (mockup)</h1>
+<p>Block-level wiring for the SKR 1.4 build: grblHAL board, TMC2209 drivers, touch screen, a laser interface board and the existing laser power supply. Click a wire or a table row to highlight it. <b>Pin numbers appear only where a document in this repo gives them; everything else is marked "to confirm".</b></p>
+<div class="warn"><b>Not a build guide.</b> Nothing here has been wired or tested. The laser interface board is a proposal. Per <code>docs/safety.md</code>: keep the laser supply disconnected during bring-up, and a hardware E-stop must not depend on any software.</div>
+
+<div class="key">
+<span><i style="border-color:#ff6b6b"></i>power</span>
+<span><i style="border-color:#8f9bb0"></i>motor</span>
+<span><i style="border-color:#5aa9ff"></i>3.3 V logic</span>
+<span><i style="border-color:#34c76b"></i>UART</span>
+<span><i style="border-color:#ffb020"></i>laser control (5 V)</span>
+<span><i style="border-color:#b58cff;border-top-style:dashed"></i>interlock loop</span>
+<span><i style="border-color:#ff9a3d"></i>mains</span>
+<span>amber outline = new part we would design</span>
+<span>dashed outline = optional</span>
+</div>
+
+<svg viewBox="0 0 1200 880" role="img" aria-label="OpenLaser wiring diagram">
+<!-- ===== boxes ===== -->
+<rect class="box" x="20" y="40" width="200" height="64" rx="10"/>
+<text class="t" x="36" y="66">PC + LightBurn</text><text class="d" x="36" y="86">USB or WiFi (via screen)</text>
+
+<rect class="box" x="20" y="200" width="200" height="100" rx="10"/>
+<text class="t" x="36" y="226">24 V DC supply</text><text class="d" x="36" y="246">motors + SKR (VIN)</text><text class="d" x="36" y="264">fused, on its own switch</text>
+
+<rect class="box" x="20" y="560" width="200" height="100" rx="10"/>
+<text class="t" x="36" y="586">5 V supply</text><text class="d" x="36" y="606">buck from 24 V, 2 A or more</text><text class="d" x="36" y="624">feeds screen + interface board</text><text class="tbc" x="36" y="646" style="fill:var(--amber)">to confirm: SKR 5 V may not do</text>
+
+<!-- SKR -->
+<rect class="box" x="290" y="20" width="280" height="480" rx="12"/>
+<text class="t" x="306" y="46">BTT SKR 1.4 (LPC1768)</text>
+<text class="d" x="306" y="64">grblHAL + OpenLaser</text>
+<text class="d" x="306" y="82">plain 1.4: pins from the Turbo map, to check</text>
+<text x="306" y="112">USB</text>
+<text x="306" y="240">VIN  24 V</text>
+<text x="306" y="162">TMC2209 socket X</text><text class="d" x="306" y="178">step P2.2 dir P2.6 en P2.1</text>
+<text x="306" y="204">TMC2209 socket Y</text><text class="d" x="306" y="220" >step P0.19 dir P0.20 en P2.8</text>
+<text x="306" y="262">X limit P1.29 · Y limit P1.28</text>
+<text x="306" y="296">Laser enable out</text><text class="d" x="306" y="312">pin to confirm (active-low, idle high)</text>
+<text x="306" y="342">Laser PWM out</text><text class="d" x="306" y="358">P2.5 or P2.4 (Turbo map)</text>
+<text x="306" y="396">Lid input</text><text class="d" x="306" y="412">pin to confirm (safety door)</text>
+<text x="306" y="440">Flow input</text><text class="d" x="306" y="456">pin to confirm (coolant ok)</text>
+<text x="306" y="486">UART "WiFi port" (serial 3)</text>
+
+<!-- Machine -->
+<rect class="box" x="640" y="20" width="540" height="140" rx="10"/>
+<text class="t" x="656" y="46">Machine axes</text>
+<text x="656" y="76">X stepper</text><text x="656" y="98">Y stepper</text>
+<text x="820" y="76" class="d">4-wire, external driver not needed if current is low</text>
+<text x="820" y="98" class="d">check motor current vs TMC2209 limit</text>
+<text x="656" y="128">X + Y limit switches</text><text class="d" x="820" y="128">home corner set on the screen</text>
+
+<!-- Interface board -->
+<rect class="box ours" x="640" y="200" width="250" height="230" rx="10"/>
+<text class="t a" x="656" y="226">Laser interface board</text>
+<text class="d" x="656" y="246">buffer (e.g. SN74LVC2G17 type)</text>
+<text class="d" x="656" y="264">10 kΩ pull-up on enable input → 3.3 V</text>
+<text class="d" x="656" y="282">10 kΩ pull-down on PWM input</text>
+<text class="d" x="656" y="300">pull-up on L at the PSU side too</text>
+<text class="d" x="656" y="318">(a dead board must not fire)</text>
+<text class="d" x="656" y="352">input filter + clamp for lid and flow</text>
+<text class="d" x="656" y="396">5 V from the 5 V supply</text>
+
+<!-- PSU -->
+<rect class="box" x="950" y="200" width="230" height="230" rx="10"/>
+<text class="t" x="966" y="226">Laser PSU (Cloudray MYJG-60W)</text>
+<text class="d" x="966" y="246">terminals: FG AC AC H L P G IN 5V</text>
+<text class="d" x="966" y="270">L  fire, active LOW (owner-confirmed)</text>
+<text class="d" x="966" y="290">IN power, 0–5 V or PWM ≥ 20 kHz</text>
+<text class="d" x="966" y="310">G  signal ground</text>
+<text class="d" x="966" y="330">P  water-protect (grounded = per manual)</text>
+<text class="d" x="966" y="350">H  not used</text>
+<text class="d" x="966" y="380" style="fill:#ff9a3d">AC in: mains. HV out to tube.</text>
+<text class="d" x="966" y="398" style="fill:#ff9a3d">Do not touch while powered.</text>
+
+<!-- Screen -->
+<rect class="box" x="290" y="560" width="280" height="200" rx="10"/>
+<text class="t" x="306" y="586">Touch screen JC4880P443C</text>
+<text class="d" x="306" y="606">ESP32-P4 + C6, 4.3" 480×800</text>
+<text class="d" x="306" y="636">UART on two JP1 header GPIOs</text><text class="d" x="306" y="652">3.3 V both sides, pins to read from PDF</text>
+<text class="d" x="306" y="676">not J5 (RS-485 chip) and not CN2 (boot log)</text>
+<text class="d" x="306" y="706">microSD: job files live here</text>
+<text class="d" x="306" y="728">"High speed" USB-C: sensor host (optional)</text>
+<text class="d" x="306" y="746">5 V in on USB-C or CN2 VIN</text>
+
+<rect class="box opt" x="300" y="800" width="260" height="56" rx="10"/>
+<text class="t" x="316" y="824">FYSETC PIS sensor (optional)</text><text class="d" x="316" y="842">RP2040 + ADXL345, for self-tuning</text>
+
+<!-- Interlock chain -->
+<rect class="box" x="640" y="500" width="540" height="150" rx="10" style="stroke-dasharray:2 5"/>
+<text class="t" x="656" y="524">Interlock loop (today: all in series)</text>
+<rect class="box" x="920" y="560" width="80" height="50" rx="8"/><text x="934" y="583">E-stop</text><text class="d" x="934" y="599">NC</text>
+<rect class="box" x="790" y="560" width="90" height="50" rx="8"/><text x="806" y="583">Lid</text><text class="d" x="806" y="599">switch</text>
+<rect class="box" x="670" y="560" width="90" height="50" rx="8"/><text x="686" y="583">Flow</text><text class="d" x="686" y="599">switch</text>
+
+<!-- ===== wires ===== -->
+<!-- USB PC to SKR -->
+<path id="w-usb" class="w usb" d="M220 72 H290"/><text class="d" x="228" y="62">USB</text>
+<!-- 24V to SKR -->
+<path id="w-vin" class="w pwr" d="M220 250 H290"/><text class="d" x="228" y="240">24 V</text>
+<!-- 24V to buck -->
+<path id="w-buck" class="w pwr" d="M120 300 V560"/><text class="d" x="128" y="440">24 V</text>
+<!-- 24V to motors: shown through SKR -->
+<!-- 5V to screen -->
+<path id="w-5vscr" class="w pwr" d="M220 610 H290"/><text class="d" x="228" y="600">5 V</text>
+<!-- 5V to interface board -->
+<path id="w-5vint" class="w pwr" d="M120 660 V780 H620 V400 H640"/><text class="d" x="330" y="692" style="display:none"></text>
+<!-- motors -->
+<path id="w-motx" class="w mot" d="M570 160 H640 V70 H640"/>
+<path id="w-moty" class="w mot" d="M570 204 H620 V92 H640"/>
+<!-- limits -->
+<path id="w-lim" class="w sig" d="M570 262 H610 V124 H640"/>
+<!-- enable -->
+<path id="w-en" class="w las" d="M570 294 H640"/>
+<path id="w-pwm" class="w las" d="M570 342 H640"/>
+<!-- interface to PSU -->
+<path id="w-l" class="w las" d="M890 270 H950"/><text class="d" x="900" y="262">L</text>
+<path id="w-in" class="w las" d="M890 300 H950"/><text class="d" x="900" y="292">IN</text>
+<path id="w-g" class="w las" d="M890 330 H950"/><text class="d" x="900" y="322">G</text>
+<!-- lid, flow sense -->
+<path id="w-lid" class="w ilk" d="M820 560 V430"/><text class="d" x="828" y="500">lid sense</text>
+<path id="w-flow" class="w ilk" d="M700 560 V430"/><text class="d" x="708" y="500">flow sense</text>
+<path id="w-lidin" class="w sig" d="M640 396 H570"/>
+<path id="w-flowin" class="w sig" d="M640 440 H570" />
+<!-- chain: P -> estop -> lid -> flow -> back to G -->
+<path id="w-chain" class="w ilk" d="M1010 430 V585 H1000 M920 585 H880 M790 585 H760 M670 585 H650 V630 H1110 V430"/>
+<text class="d" x="1020" y="470">P</text><text class="d" x="1120" y="470">G</text>
+<text class="d" x="700" y="646">loop returns to G</text>
+<!-- UART -->
+<path id="w-uart" class="w uart" d="M430 500 V560"/><text class="d" x="440" y="536">UART TX/RX crossed + GND</text>
+<!-- sensor -->
+<path id="w-sens" class="w usb opt" d="M430 760 V800"/><text class="d" x="440" y="786">USB-C</text>
+<!-- PSU AC -->
+<path id="w-ac" class="w mains" d="M1150 200 V170 H1180"/>
+<text class="d" x="1040" y="186" style="fill:#ff9a3d">mains in (fused)</text>
+
+<!-- ports -->
+<g class="dot">
+<circle cx="290" cy="72" r="5"/><circle cx="290" cy="250" r="5"/><circle cx="570" cy="160" r="5"/><circle cx="570" cy="204" r="5"/><circle cx="570" cy="262" r="5"/><circle cx="570" cy="294" r="5"/><circle cx="570" cy="342" r="5"/><circle cx="570" cy="396" r="5"/><circle cx="570" cy="440" r="5"/><circle cx="430" cy="500" r="5"/><circle cx="430" cy="560" r="5"/><circle cx="290" cy="610" r="5"/>
+<circle cx="640" cy="294" r="5"/><circle cx="640" cy="342" r="5"/><circle cx="890" cy="270" r="5"/><circle cx="890" cy="300" r="5"/><circle cx="890" cy="330" r="5"/><circle cx="950" cy="270" r="5"/><circle cx="950" cy="300" r="5"/><circle cx="950" cy="330" r="5"/>
+<circle cx="1010" cy="430" r="5"/><circle cx="820" cy="430" r="5"/><circle cx="700" cy="430" r="5"/><circle cx="1110" cy="430" r="5"/>
+</g>
+<text class="d" x="650" y="196" style="display:none"></text>
+</svg>
+
+<h2>Connections</h2>
+<div class="scroll"><table>
+<thead><tr><th>Wire</th><th>From → to</th><th>Signal</th><th>Status</th><th>Note</th></tr></thead>
+<tbody>
+<tr data-w="w-usb"><td>USB</td><td>PC → SKR</td><td>USB CDC</td><td class="ok">in driver</td><td>Main LightBurn link. Screen takes control by the monitor/PC icon.</td></tr>
+<tr data-w="w-vin"><td>24 V</td><td>supply → SKR VIN</td><td>24 V DC</td><td class="tbc">to confirm</td><td>Motor current is shared with this feed; size the supply for both axes.</td></tr>
+<tr data-w="w-buck"><td>24 V to buck</td><td>supply → 5 V supply</td><td>24 V DC</td><td class="tbc">to confirm</td><td>A separate 5 V rail keeps the screen alive if the SKR resets.</td></tr>
+<tr data-w="w-5vscr"><td>5 V</td><td>5 V supply → screen</td><td>5 V DC</td><td class="ok">schematic</td><td>Screen board takes 5 V on USB-C or CN2 VIN (reverse-protected). The other USB-C port's VBUS is on the same net.</td></tr>
+<tr data-w="w-5vint"><td>5 V</td><td>5 V supply → interface board</td><td>5 V DC</td><td class="new">proposal</td><td>Buffer power. Pull-up at the PSU side covers a dead board.</td></tr>
+<tr data-w="w-motx"><td>X motor</td><td>SKR socket X → motor</td><td>2 coils</td><td class="ok">Turbo map</td><td>X step P2.2 / dir P2.6 / en P2.1. TMC2209 UART pins per driver from the same map.</td></tr>
+<tr data-w="w-moty"><td>Y motor</td><td>SKR socket Y → motor</td><td>2 coils</td><td class="ok">Turbo map</td><td>Y step P0.19 / dir P0.20 / en P2.8.</td></tr>
+<tr data-w="w-lim"><td>Limits</td><td>switches → SKR</td><td>3.3 V logic</td><td class="ok">Turbo map</td><td>X P1.29, Y P1.28. Switch type (NO/NC, optical) not known yet; photo needed.</td></tr>
+<tr data-w="w-en"><td>Laser enable</td><td>SKR → interface board</td><td>3.3 V, active-low at the PSU</td><td class="tbc">pin to confirm</td><td>Idle level must be high. 10 kΩ pull-up to 3.3 V on the buffer input (same fix as the HQPI finding). Never to 5 V.</td></tr>
+<tr data-w="w-pwm"><td>Laser PWM</td><td>SKR → interface board</td><td>3.3 V PWM ≥ 20 kHz</td><td class="ok">Turbo map</td><td>P2.5 (bed MOSFET) or P2.4. A MOSFET output is open-drain-like, so it needs its own pull-up and level check before use. 10 kΩ pull-down holds 0 %.</td></tr>
+<tr data-w="w-l"><td>L</td><td>interface board → PSU</td><td>0 / 5 V</td><td class="ok">manual + owner</td><td>Low fires. Pull-up on this wire at the PSU side so a dead or unplugged board cannot fire.</td></tr>
+<tr data-w="w-in"><td>IN</td><td>interface board → PSU</td><td>0–5 V PWM</td><td class="ok">manual</td><td>0 V = no power.</td></tr>
+<tr data-w="w-g"><td>G</td><td>interface board ↔ PSU</td><td>signal ground</td><td class="ok">manual</td><td>Common with SKR GND.</td></tr>
+<tr data-w="w-chain"><td>Interlock loop</td><td>PSU P → E-stop → lid → flow → G</td><td>loop</td><td class="tbc">photo needed</td><td>Today wired in series; polarity of P per the manual. Keep it in series so any switch still stops the laser without software.</td></tr>
+<tr data-w="w-lid"><td>Lid sense</td><td>lid switch → interface board</td><td>sense tap</td><td class="new">proposal</td><td>Lets the screen say which one failed. Confirm the loop is low-voltage before tapping, and that the tap does not load it.</td></tr>
+<tr data-w="w-flow"><td>Flow sense</td><td>flow switch → interface board</td><td>sense tap</td><td class="new">proposal</td><td>Same as lid. Water loss while running raises alarm 3 on the screen.</td></tr>
+<tr data-w="w-lidin"><td>Lid input</td><td>interface board → SKR</td><td>3.3 V logic</td><td class="tbc">pin to confirm</td><td>grblHAL safety-door input; resumable Door state.</td></tr>
+<tr data-w="w-flowin"><td>Flow input</td><td>interface board → SKR</td><td>3.3 V logic</td><td class="tbc">pin to confirm</td><td>grblHAL laser coolant plugin, marked under development.</td></tr>
+<tr data-w="w-uart"><td>Screen link</td><td>SKR serial 3 ↔ screen JP1 GPIOs</td><td>UART 3.3 V</td><td class="tbc">pins to confirm</td><td>SKR's "WiFi port" UART in the Turbo map. Cross TX/RX, share GND, no level shifter. grblHAL MPG mode on this port.</td></tr>
+<tr data-w="w-sens"><td>Sensor</td><td>screen High-speed USB-C → FYSETC PIS</td><td>USB CDC</td><td class="tbc">to test</td><td>Optional, for self-tuning. Powered from the screen board's 5 V net.</td></tr>
+<tr data-w="w-ac"><td>Mains</td><td>inlet → PSU AC</td><td>mains</td><td class="ok">existing</td><td>Unchanged. Do not route mains near the logic wiring.</td></tr>
+</tbody></table></div>
+
+<h2>Design choices</h2>
+<ul>
+<li><b>An interface board sits between the SKR and the laser PSU.</b> SKR outputs are 3.3 V logic or low-side MOSFETs, while the PSU wants clean 0/5 V levels. The board also holds defined levels while the SKR resets, since a floating pin once left the laser line active in the HQPI tests.</li>
+<li><b>Two pull-ups on L.</b> One on the buffer input, one on the PSU side. The second means an unplugged or unpowered interface board still reads "off".</li>
+<li><b>The interlock loop stays in series.</b> Your machine already works that way, and it keeps stopping the laser without any software. We only add read-only taps so the screen can name the failed part.</li>
+<li><b>E-stop in the loop and on the AC feed is a recommendation.</b> Software Stop on the screen does not replace it.</li>
+<li><b>Screen on its own 5 V rail.</b> It keeps showing alarms while the SKR resets.</li>
+<li><b>Job files live on the screen's microSD</b> and are copied to the SKR before running, so the SKR's own SD slot is not in the diagram.</li>
+</ul>
+
+<h2>Still to confirm before anyone wires this</h2>
+<ol>
+<li>Pins for laser enable, lid input and flow input on the plain SKR 1.4 (Turbo map has no spare named for these).</li>
+<li>Whether the lid and flow switches and the E-stop are low-voltage and how they are wired today (photo).</li>
+<li>Whether the SKR can supply 5 V for the screen, or a separate buck is needed.</li>
+<li>Motor current against what the TMC2209 sockets can supply, on a machine with bigger motors.</li>
+<li>Exact screen JP1 GPIO numbers for the UART.</li>
+<li>That a MOSFET PWM output is usable for the laser at 20 kHz or more, or a different pin is needed.</li>
+</ol>
+</body>
+<script>
+const rows=[...document.querySelectorAll('tr[data-w]')],paths=[...document.querySelectorAll('.w')];
+function pick(id){rows.forEach(r=>r.classList.toggle('on',r.dataset.w===id));paths.forEach(p=>p.classList.toggle('on',p.id===id));}
+rows.forEach(r=>r.onclick=()=>pick(r.dataset.w));
+paths.forEach(p=>p.onclick=()=>{pick(p.id);const r=document.querySelector(`tr[data-w="${p.id}"]`);if(r)r.scrollIntoView({block:'center',behavior:'smooth'})});
+</script>
+</html>
