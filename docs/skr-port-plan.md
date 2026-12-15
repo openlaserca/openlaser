@@ -1,9 +1,9 @@
 # OpenLaser on BTT SKR 1.3 / 1.4: plan
 
-Status: **plan, nothing built yet** (2026-12-14). Owner goal: a full laser
+Status: **plan, nothing built yet** (2026-12-14; job-file design updated 2026-12-15). Owner goal: a full laser
 controller on SKR 1.3 / 1.4 (LPC1768) with A4988, TMC2130 and TMC2209 drivers
 (all microstep settings), a touch screen for offline control (jog, home,
-frame, run files from SD), USB and WiFi connection to LightBurn, and
+frame, run jobs that are stored on the screen's microSD card), USB and WiFi connection to LightBurn, and
 Bambu-style self-tuning: smooth corners, fast moves, resonance compensation.
 
 Same rules as the HQPI work: no invented pins (every pin from the grblHAL map
@@ -19,6 +19,59 @@ apart from assumptions.
 - Drivers: **TMC2209 first**, then A4988 and TMC2130.
 - Screen: owner proposed the **Guition JC8048F550C** (5.0" 800x480 IPS,
   capacitive touch, ESP32-S31). Assessment below; not decided yet.
+
+### Job files and the SD card (decided 2026-12-15)
+
+This replaces the earlier idea of running files straight from the SKR's own
+card with the screen as a remote control.
+
+- **Files live on the screen's microSD card.** The machine will always be used
+  with the screen, so that is the single place to add, sort, preview and delete
+  files. The screen keeps name, size, date, preview and time estimate.
+- **Jobs run locally on the controller**, as on a DSP controller: pressing
+  Start **copies the file from the screen's card to the SKR's SD card**, then
+  runs it there with `$F=`. A file already on the SKR (same name and size) is
+  not sent again. A running job then no longer depends on the screen or the
+  link, so a screen restart cannot stall it. Pause and Stop from the screen
+  still need the link; LightBurn over USB keeps working as before.
+- **Upload path:** the grblHAL SD plugin's YModem upload (`SDCARD_ENABLE 2`),
+  which its README calls experimental. **Not proven over the second UART in MPG
+  mode, or within the LPC1768's 64 KB RAM. Test this before building the rest.**
+  Fallbacks, in order: raise the UART baud rate; copy files to the SKR's card
+  by hand; stream the file from the screen (last resort, because a stalled
+  stream leaves the machine waiting mid-job).
+- **Time cost:** at 115200 baud (about 11 KB/s) a 400 KB file takes about 40 s
+  to copy and a 5 MB raster about 8 minutes. Only the wait before the start is
+  affected, not the job.
+- **Progress** comes from `|SD:<percent>,<name>` in the status report. `$F`
+  lists names and sizes only, so dates come from the screen's own card.
+  A LightBurn job over USB gives no percentage.
+- **Real-time commands** (feed hold, resume, reset, overrides, jog cancel,
+  safety door) are accepted from the second UART even when the screen is not in
+  control. Line commands (`$J=`, `$$`, `$F=`, macros, upload) need the screen to
+  take control (MPG mode), which is refused unless the machine is Idle or in
+  Alarm. USB input is ignored while the screen has control. Checked in the
+  vendored core (`third_party/grbl/stream.c`); to be confirmed on the SKR.
+- **Stream-loss cutoff needed.** In the vendored core only dynamic power (`M4`)
+  switches the laser off when motion ends. A streamed `M3` job that stops being
+  fed would probably leave the laser on with the head still. Add a stream-loss
+  timeout in the SKR firmware and test it with the laser supply disconnected.
+
+Other owner decisions for the screen (2026-12-15), shown in the UI mockup
+(`docs/ui-mockups/`, live demo on the project site):
+
+- Bed size is typed on the screen and saved to `$130` / `$131` (the board
+  cannot measure it). Reference machine: 600 x 400 mm.
+- Home corner is selectable on the screen and writes `$23`; **default back
+  right**. It must match the limit switches and LightBurn's device origin.
+- Speeds in **mm/s** by default, mm/min selectable (display only; G-code stays
+  in mm/min).
+- Lid and water-flow switches stay in the hardware chain and also get one
+  sense input each, so the screen can say which one failed (grblHAL safety door
+  input and the laser coolant plugin, which is marked under development). See
+  `docs/ui-mockups/wiring.html`.
+- Guarded test pulse (off by default, arming, hold-to-fire, low power cap) and a
+  start checklist that is on by default but can be switched off.
 
 ### Which board first: SKR 1.4
 
@@ -139,6 +192,8 @@ revision.
 | No grblHAL graphical TFT plugin in the official plugin list | github.com/grblHAL/plugins |
 | LightBurn connects to GRBL over **Ethernet or WiFi/TCP** | docs.lightburnsoftware.com, "GRBL Network Connection" |
 | MKS TS24-R is documented by Makerbase as the screen for the **MKS DLC32** (ESP32 laser board), via EXP1/EXP2 ribbon cables: a "dumb" SPI display driven by the main board | Makerbase TS24-R manual |
+| grblHAL SD plugin: `$F` lists name and size only (no date); `$F=` runs a file; `$FD=` deletes; YModem upload with `SDCARD_ENABLE 2` is experimental | grblHAL Plugins_SD_card README |
+| MPG (second UART) stream: real-time bytes are accepted even when not in control; line commands need control | `third_party/grbl/stream.c` |
 | MKS TFT32 is a self-contained screen with its own MCU that talks G-code over UART; BTT's open TouchScreenFirmware (GPLv3) has an MKS_TFT32 target, but it speaks Marlin, not grbl | BTT TouchScreenFirmware README, reprap.org Tft32 |
 
 ## To verify (do not assume)
@@ -152,6 +207,12 @@ revision.
 - SKR bootloader: flashing by `firmware.bin` on the SD card (no SWD needed);
   confirm the app offset the driver builds for, and keep the stock
   `firmware.bin` as the backup.
+- YModem upload from the screen to the SKR's SD card over the second UART in
+  MPG mode, and its RAM use on the LPC1768 (see "Job files and the SD card").
+- Stream-loss cutoff: what the laser does when a streamed `M3` job stops
+  being fed.
+- Plain SKR 1.4 inputs for the lid and water-flow sense, and the safety door
+  and coolant plugin behaviour on the LPC176x driver.
 - Laser output levels: the SKR outputs are 3.3 V logic or low-side MOSFETs;
   the laser PSU inputs (IN/PWM, L) need a buffer or level shifter with
   defined reset-state pulls. Choose and document the circuit before wiring.
@@ -162,8 +223,9 @@ revision.
  LightBurn --USB--> SKR 1.3/1.4 (grblHAL LPC176x + OpenLaser)  --> drivers, laser PSU
                           ^ UART (second stream / MPG)               SD card (onboard)
                           |
-          Display controller: ESP32 + touch screen
-          (TS24-R / ILI9341 320x240, or a ready "ESP32 + 2.8in ILI9341" board)
+          Display controller: Guition JC4880P443C (ESP32-P4 + C6, 4.3" touch)
+          - its own microSD holds the job files; Start copies the file to the
+            SKR's SD card (YModem, to be proven) and the SKR runs it locally
           - touch UI: status, jog, home, frame, files, start/pause/stop, overrides
           - WiFi: TCP bridge so LightBurn can connect over the network
           - optional: ADXL345 for one-button resonance calibration
@@ -177,9 +239,9 @@ Why the screen gets its own ESP32 instead of running on the SKR:
   more than anything else here.
 - It also gives WiFi (the LPC1768 has none) and an FPU for on-device
   resonance analysis.
-- Same firmware for all three screens: the TS24-R and a bare ILI9341 are both
-  SPI panels an ESP32 can drive. The MKS TFT32 has its own MCU (STM32), so it
-  would need its own port of the UI (a later, separate target).
+- Earlier plan (superseded by the screen choice above): one firmware for
+  several small SPI screens (TS24-R, bare ILI9341). The MKS TFT32 has its own
+  MCU (STM32) and would need its own port of the UI (a later, separate target).
 
 Alternative considered: MKS DLC32 (ESP32 laser board, the TS24-R's native
 board, WiFi built in). Simpler for the screen, but its drivers are plug-in
@@ -201,11 +263,15 @@ lower. Kept as an option, not the plan.
    PWM pin and frequency, door / water-flow interlock inputs, air-assist
    output. Tested with the laser PSU disconnected, then with the mA pot at
    zero, as on the HQPI.
-4. **SD card offline jobs.** grblHAL SD plugin on the onboard slot; run,
-   pause and stop from the console first.
-5. **Display controller.** ESP32 firmware: UI on ILI9341 / TS24-R, talks to
-   the SKR over UART; WiFi TCP bridge for LightBurn (USB stays the
-   recommended link for dense raster jobs).
+4. **SD card jobs on the SKR.** grblHAL SD plugin on the onboard slot. From the
+   console first: YModem upload of a test file over the second UART (MPG
+   mode), then `$F=` run, pause and stop. This is the gate for the screen's
+   copy-then-run design; if upload fails, decide on the fallbacks before
+   phase 5. Add the stream-loss laser cutoff here.
+5. **Display controller.** ESP32-P4 firmware: LVGL UI as in the mockups
+   (`docs/ui-mockups/`), file browser on its own microSD, copy-then-run to the
+   SKR, jog and macros through MPG mode, plain-language alarms; WiFi TCP bridge
+   for LightBurn (USB stays the recommended link for dense raster jobs).
 6. **Motion quality.** Junction deviation, jerk (S-curve) settings, the
    resonance app, overscan from the speed-range check.
 7. **One-button calibration.** The display controller reads the
